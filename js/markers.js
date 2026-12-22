@@ -1,22 +1,15 @@
 /* =============================================================================
    markers.js — marcatori 3D e inquadratura camera
 
-   Pensato per l'evolutiva multi-oggetto discussa ma non ancora implementata:
-   - createObjectMarker() è una fabbrica, non una variabile globale fissa:
-     oggi se ne crea una sola (l'oggetto selezionato), ma nulla nella
-     funzione impedisce di chiamarla più volte per mostrare più oggetti.
-   - computeFraming() accetta un ARRAY di punti, non due punti fissi
-     (Terra+oggetto): con 2 punti si comporta esattamente come prima (il
-     raggio della sfera-limite è il massimo delle due distanze dal perno,
-     il punto medio è la media dei due punti — la stessa matematica di
-     prima, solo generalizzata), ma è pronta a ricevere N punti se in futuro
-     si mostrano più oggetti contemporaneamente.
-
-   Quello che MANCA ancora per il multi-oggetto vero (non fatto qui, è
-   lavoro a parte): un registro che tenga traccia di quali marcatori sono
-   attivi (creare/distruggere in modo ordinato), colori distinti per
-   oggetto, e una UI a selezione multipla — questo modulo fornisce i mattoni,
-   non li assembla da solo.
+   Multi-oggetto: il registro dei marcatori attivi, i colori e la UI a
+   selezione multipla vivono in main.js; questo modulo fornisce i mattoni.
+   - createObjectMarker() è una fabbrica: main.js la chiama una volta per
+     ciascun oggetto visualizzato.
+   - computeFraming() accetta un ARRAY di punti (Terra + tutti gli oggetti).
+   - removeObjectMarker() e updateMarkerLine() liberano le risorse GPU
+     (dispose) di ciò che rimuovono: nelle v0.6/0.7 le geometrie restavano
+     allocate (misurato: +9 geometrie per ogni Applica+Reset con 3 oggetti,
+     +3 per ogni cambio di perno).
    ============================================================================= */
 import * as THREE from "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.185.1/three.module.min.js";
 
@@ -97,7 +90,10 @@ export function clampMarkerToMaxPixels(marker, camera, viewportHeightPx, maxPixe
 /** Linea tra due punti, associata a un marcatore (rimuove quella precedente
     se presente — utile quando la posizione dell'oggetto cambia). */
 export function updateMarkerLine(scene, marker, pointA, pointB, material) {
-  if (marker.line) scene.remove(marker.line);
+  if (marker.line) {
+    scene.remove(marker.line);
+    marker.line.geometry.dispose(); // il materiale è condiviso tra tutte le linee: non va rilasciato qui
+  }
   const geo = new THREE.BufferGeometry().setFromPoints([pointA, pointB]);
   marker.line = new THREE.Line(geo, material);
   scene.add(marker.line);
@@ -106,7 +102,15 @@ export function updateMarkerLine(scene, marker, pointA, pointB, material) {
 export function removeObjectMarker(scene, marker) {
   scene.remove(marker.mesh);
   scene.remove(marker.dot);
-  if (marker.line) scene.remove(marker.line);
+  marker.mesh.geometry.dispose();
+  marker.mesh.material.dispose();
+  marker.dot.geometry.dispose();
+  marker.dot.material.dispose();
+  if (marker.line) {
+    scene.remove(marker.line);
+    marker.line.geometry.dispose(); // materiale della linea condiviso (lineMat in main.js): non rilasciarlo
+    marker.line = null;
+  }
 }
 
 /* =============================================================================

@@ -66,6 +66,22 @@ export function uncheckAllObjectItems(items) {
   items.forEach(({ checkboxEl }) => { checkboxEl.checked = false; });
 }
 
+/** Escape per il testo inserito tramite innerHTML. Per l'oggetto personalizzato
+    il nome arriva dalla querystring (input non fidato): senza escape un link
+    del tipo ?name=<img src=x onerror=...> eseguiva codice (verificato nella
+    revisione della v0.6/0.7). Il catalogo è dell'autore, ma passa dallo stesso
+    escape per uniformità. */
+export function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+/** Mostra un messaggio testuale (avviso) nel pannello info. */
+export function showInfoMessage(infoContentEl, message) {
+  infoContentEl.innerHTML = `<div class="warn">${escapeHtml(message)}</div>`;
+}
+
 /** Pannello info: una sezione per ciascun oggetto attualmente visualizzato.
     Con zero oggetti mostra un messaggio neutro (solo la Terra è visibile). */
 export function updateInfoPanel(infoContentEl, entries) {
@@ -81,11 +97,11 @@ export function updateInfoPanel(infoContentEl, entries) {
       ? (entry.distance_ly / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 2 }) + ' milioni di anni luce'
       : entry.distance_ly.toLocaleString('it-IT') + uncStr + ' anni luce';
     return `
-      <h3>${entry.name}</h3>
-      <div class="row">${entry.type}</div>
+      <h3>${escapeHtml(entry.name)}</h3>
+      <div class="row">${escapeHtml(entry.type)}</div>
       <div class="row">Distanza dalla Terra: ${distStr}</div>
       <div class="row">RA: ${entry.ra_deg.toFixed(4)}°  Dec: ${entry.dec_deg.toFixed(4)}° (J2000)</div>
-      <div class="src">Fonte: ${entry.source}</div>
+      <div class="src">Fonte: ${escapeHtml(entry.source)}</div>
     `;
   }).join('<hr style="border-color: var(--border); margin:10px 0;">')
     + `<div class="warn">I marcatori 3D non sono in scala rispetto alla distanza reale (altrimenti sarebbero invisibili); indicano solo la posizione relativa.</div>`;
@@ -96,7 +112,7 @@ export function updateInfoPanel(infoContentEl, entries) {
    legata al singolo oggetto. Per questo vive internamente qui (closure),
    non tra lo stato applicativo di main.js. Riusabile per qualsiasi pannello
    collassabile (pannello info, pannello controlli) — non solo per l'info. */
-export function setupCollapsiblePanel(panelEl, toggleEl, startCollapsed = false, collapsedIcon = 'i', expandedIcon = '−') {
+export function setupCollapsiblePanel(panelEl, toggleEl, startCollapsed = false, collapsedIcon = 'i', expandedIcon = '−', onExpand = null) {
   let collapsed = startCollapsed;
 
   function setCollapsed(value) {
@@ -106,15 +122,36 @@ export function setupCollapsiblePanel(panelEl, toggleEl, startCollapsed = false,
     toggleEl.title = collapsed ? 'Espandi' : 'Comprimi';
   }
 
+  // onExpand viene chiamato solo per un'espansione richiesta dall'utente
+  // (non per lo stato iniziale impostato qui sotto).
   toggleEl.addEventListener('click', (e) => {
     e.stopPropagation();
     setCollapsed(!collapsed);
+    if (!collapsed && onExpand) onExpand();
   });
   panelEl.addEventListener('click', () => {
-    if (collapsed) setCollapsed(false);
+    if (collapsed) {
+      setCollapsed(false);
+      if (onExpand) onExpand();
+    }
   });
 
   setCollapsed(startCollapsed);
+}
+
+/** Su schermi piccoli due pannelli espansi insieme non entrano nel viewport
+    (misurato: topbar espansa ≈ 400 px di altezza) e si coprono a vicenda.
+    Dopo che l'utente ha espanso `opened`, se ora si sovrappone a `other`
+    (ed `other` è espanso) chiude `other`. Sugli schermi dove i due pannelli
+    stanno insieme non cambia nulla. L'attesa di 200 ms supera la transizione
+    CSS di padding (0.15 s), così il rettangolo misurato è quello finale. */
+export function collapseIfOverlapping(opened, other) {
+  setTimeout(() => {
+    if (opened.classList.contains('collapsed') || other.classList.contains('collapsed')) return;
+    const a = opened.getBoundingClientRect(), b = other.getBoundingClientRect();
+    const overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    if (overlap) other.querySelector('.panelToggle').click();
+  }, 200);
 }
 
 /** Popola il disclaimer in basso a destra. Riceve la versione come

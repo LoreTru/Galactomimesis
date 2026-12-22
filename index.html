@@ -39,12 +39,17 @@
     </div>
   </div>
   <div id="hint">trascina per ruotare · rotella/pinch per zoom</div>
-  <div id="disclaimer"></div>
   <div id="distlabel" style="display:none;"></div>
   <div id="armLabels"></div>
-  <div id="info" class="collapsiblePanel">
-    <button id="infoToggle" class="panelToggle" title="Comprimi">−</button>
-    <div id="infoContent" class="panelContent"></div>
+  <!-- Pannello info e disclaimer condividono una barra in basso (flex): su
+       schermi stretti si impilano invece di sovrapporsi (v0.8; prima, con il
+       pannello info espanso, i link del disclaimer non erano cliccabili). -->
+  <div id="bottomBar">
+    <div id="info" class="collapsiblePanel">
+      <button id="infoToggle" class="panelToggle" title="Comprimi">−</button>
+      <div id="infoContent" class="panelContent"></div>
+    </div>
+    <div id="disclaimer"></div>
   </div>
 </div>
 

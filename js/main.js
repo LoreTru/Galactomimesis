@@ -7,21 +7,35 @@ import * as THREE from "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.185.1/
 
 import { GM_VER } from './version.js';
 import { raDecDistToCartesian, computeEarthPos, R_SUN_LY } from './coords.js';
-import { loadCatalog, parseCustomObjectFromQuery, resolveStartIndex } from './catalog.js';
+import { loadCatalog, parseCustomObjectFromQuery, hasCustomQueryParams, resolveStartIndex } from './catalog.js';
 import { buildGalaxy } from './galaxy.js';
 import { buildGalacticGrid, applyGridScale as applyGridScaleTo, updateGridLabels } from './grid.js';
 import { createOrbitControls } from './controls.js';
 import { createEarthMarker, createObjectMarker, updateObjectMarker, updateMarkerLine, removeObjectMarker, computeFraming, clampMarkerToMaxPixels } from './markers.js';
 import {
   buildObjectList, filterObjectList, setObjectItemDisplayed, uncheckAllObjectItems,
-  updateInfoPanel as renderInfoPanel, setupCollapsiblePanel, setupResizeHandler, renderDisclaimer
+  updateInfoPanel as renderInfoPanel, showInfoMessage, setupCollapsiblePanel, collapseIfOverlapping, setupResizeHandler, renderDisclaimer
 } from './ui.js';
 import { projectLabelToScreen } from './label-utils.js';
 
 /* =============================================================================
    CATALOGO
    ============================================================================= */
-const CATALOG = await loadCatalog('./catalog.json');
+let CATALOG;
+try {
+  CATALOG = await loadCatalog('./catalog.json');
+} catch (err) {
+  // Senza catalogo non si può avviare nulla. Nelle v0.6/0.7 l'errore era
+  // visibile solo in console e la pagina restava nera e muta: ora il motivo
+  // compare nel pannello info (testo, non HTML) e disclaimer/pannello
+  // restano utilizzabili. L'errore viene comunque rilanciato (console).
+  renderDisclaimer(document.getElementById('disclaimer'), GM_VER);
+  setupCollapsiblePanel(document.getElementById('info'), document.getElementById('infoToggle'));
+  showInfoMessage(document.getElementById('infoContent'),
+    `Impossibile caricare il catalogo (catalog.json): ${err.message}. ` +
+    `Se hai aperto la pagina da un file locale (file://), servila tramite un server http(s).`);
+  throw err;
+}
 
 /* =============================================================================
    SETUP SCENA
@@ -255,12 +269,18 @@ gridScaleSelect.addEventListener('change', () => {
 /* =============================================================================
    PANNELLO INFO COLLASSABILE + RESIZE + DISCLAIMER
    ============================================================================= */
-setupCollapsiblePanel(document.getElementById('info'), document.getElementById('infoToggle'));
+const infoPanelEl = document.getElementById('info');
+const topbarPanelEl = document.getElementById('topbar');
+// espandere un pannello chiude l'altro solo se i due si coprirebbero (schermi
+// piccoli): vedi collapseIfOverlapping in ui.js
+setupCollapsiblePanel(infoPanelEl, document.getElementById('infoToggle'), false, 'i', '−',
+  () => collapseIfOverlapping(infoPanelEl, topbarPanelEl));
 // avviato COLLASSATO: la lista di 205 oggetti + filtro + pulsanti + due
 // select occupa molto spazio — su mobile, se partisse espanso, coprirebbe
 // gran parte del canvas e renderebbe difficile ruotare/zoomare finché non
 // lo si chiude a mano. L'utente lo apre quando vuole scegliere gli oggetti.
-setupCollapsiblePanel(document.getElementById('topbar'), document.getElementById('topbarToggle'), true, '☰', '−');
+setupCollapsiblePanel(topbarPanelEl, document.getElementById('topbarToggle'), true, '☰', '−',
+  () => collapseIfOverlapping(topbarPanelEl, infoPanelEl));
 setupResizeHandler(camera, renderer, container);
 renderDisclaimer(document.getElementById('disclaimer'), GM_VER);
 
@@ -294,6 +314,7 @@ animate();
    ============================================================================= */
 const urlParams = new URLSearchParams(window.location.search);
 const parsedCustom = parseCustomObjectFromQuery(urlParams);
+let startupMessage = null; // avviso mostrato nel pannello info quando la querystring non è utilizzabile
 
 if (parsedCustom) {
   uncheckAllObjectItems(objectItems);
@@ -301,7 +322,19 @@ if (parsedCustom) {
 } else if (urlParams.has('id') || urlParams.has('pos')) {
   const startIndex = resolveStartIndex(CATALOG, urlParams);
   uncheckAllObjectItems(objectItems);
-  setDisplayedEntries([CATALOG[startIndex]]);
+  if (startIndex === -1) {
+    // prima (v0.6/0.7) veniva mostrato il primo oggetto del catalogo (M42)
+    // senza avviso a schermo; ora nessun oggetto + messaggio esplicito
+    setDisplayedEntries([]);
+    const which = urlParams.has('id') ? `id="${urlParams.get('id')}"` : `pos="${urlParams.get('pos')}"`;
+    startupMessage = `Nessun oggetto trovato per ${which}. Controlla il valore (vedi catalog.json) o scegli dalla lista.`;
+  } else {
+    setDisplayedEntries([CATALOG[startIndex]]);
+  }
 } else {
   setDisplayedEntries([]);
+  if (hasCustomQueryParams(urlParams)) {
+    startupMessage = 'Parametri ra/dec/dist mancanti o non validi: oggetto personalizzato ignorato (ra e dec in gradi decimali, dist in anni luce).';
+  }
 }
+if (startupMessage) showInfoMessage(document.getElementById('infoContent'), startupMessage);

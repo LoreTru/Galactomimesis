@@ -42,9 +42,15 @@
     align-items:center; justify-content:center; z-index:11; user-select:none; }
 
   /* --- pannello info (Terra/oggetto), in basso a sinistra --- */
-  #info { bottom:12px; left:12px; right:12px; max-width:480px; color: var(--text);
+  /* barra in basso: pannello info (sinistra) + disclaimer (destra). Il
+     contenitore non intercetta i clic, solo i suoi figli. */
+  #bottomBar { position:absolute; left:12px; right:12px; bottom:12px; z-index:10;
+    display:flex; align-items:flex-end; justify-content:space-between; gap:12px;
+    pointer-events:none; }
+  #bottomBar > * { pointer-events:auto; }
+  #info { position:relative; flex:0 1 480px; min-width:0; color: var(--text);
     font-size:13px; line-height:1.5; }
-  #info.collapsed { right:auto; }
+  #info.collapsed { flex:0 0 40px; }
   #info #infoContent { max-height:40vh; overflow-y:auto; margin-top: 26px; }
   #info h3 { margin:0 0 6px 0; font-size:16px; color: var(--accent); padding-right:22px; }
   #info .row { color: var(--muted); margin:2px 0; }
@@ -55,7 +61,11 @@
      a sinistra --- */
   #topbar { top:12px; left:12px; right:12px; max-width:340px; }
   #topbar.collapsed { right:auto; }
-  #topbarContent { display:flex; flex-direction:column; gap:8px; padding-right:26px; }
+  /* schermi bassi (es. telefono in orizzontale): il contenuto scorre dentro il
+     pannello invece di uscire dal viewport; il pulsante resta fermo. 24px =
+     margine alto+basso, 22px = padding+bordo del pannello */
+  #topbarContent { display:flex; flex-direction:column; gap:8px; padding-right:26px;
+    max-height: calc(100vh - 46px); max-height: calc(100dvh - 46px); overflow-y:auto; }
 
   #objectFilter { width:100%; box-sizing:border-box; background: rgba(255,255,255,0.06);
     color: var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px;
@@ -76,9 +86,23 @@
   #objectListActions button:hover { background: rgba(255,255,255,0.16); }
 
   #hint { position:absolute; top:14px; right:14px; color: var(--muted); font-size:12px; z-index:10; }
-  #disclaimer { position:absolute; bottom:14px; right:14px; color: var(--muted); font-size:11px;
-    line-height:1.5; text-align:right; z-index:10; max-width:60%; }
+
+  /* le regole base del disclaimer stanno PRIMA della media query: a parità di
+     specificità vince la regola scritta dopo, quindi gli override per gli
+     schermi stretti devono venire per ultimi */
+  #disclaimer { flex:0 1 auto; margin-left:auto; padding-right:2px; color: var(--muted); font-size:11px;
+    line-height:1.5; text-align:right; max-width:60%; }
   #disclaimer a { color: var(--muted); }
+
+  /* schermi stretti: pannello info e disclaimer in colonna; il suggerimento
+     in alto sparisce mentre il pannello controlli è aperto (si sovrapponeva) */
+  @media (max-width: 640px) {
+    #bottomBar { flex-direction:column; align-items:stretch; gap:8px; }
+    #info { flex:0 0 auto; max-width:480px; }
+    #info.collapsed { flex:0 0 40px; align-self:flex-start; }
+    #disclaimer { max-width:none; margin-left:0; }
+    #topbar:not(.collapsed) ~ #hint { display:none; }
+  }
 
   #distlabel { position:absolute; pointer-events:none; color: var(--accent); font-size:12px;
     background: rgba(5,7,13,0.7); padding:2px 6px; border-radius:4px; z-index:9; white-space:nowrap; }

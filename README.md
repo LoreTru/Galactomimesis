@@ -1,6 +1,6 @@
 # Galactomimesis
 
-Current version: 0.7
+Current version: 0.8
 
 **A 3D view of where you are looking in the Milky Way.**
 
