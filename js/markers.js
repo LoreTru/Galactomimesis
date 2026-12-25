@@ -62,6 +62,28 @@ export function updateObjectMarker(marker, position, markerScale) {
   marker.dot.geometry.setFromPoints([position]);
 }
 
+/** Sposta un marcatore GIÀ CREATO riscrivendo sul posto la posizione del punto
+    (v0.11): updateObjectMarker ricrea l'attributo a ogni chiamata, qui invece
+    si aggiorna a ogni cambio di ora/scala/luogo senza allocare nulla. Il
+    bounding sphere va ricalcolato, altrimenti il punto verrebbe scartato dal
+    frustum culling nella posizione vecchia. */
+export function moveMarker(marker, position, markerScale) {
+  marker.mesh.position.copy(position);
+  marker.baseScale = markerScale;
+  marker.mesh.scale.setScalar(Math.max(markerScale, 0.001));
+  const attr = marker.dot.geometry.attributes.position;
+  attr.setXYZ(0, position.x, position.y, position.z);
+  attr.needsUpdate = true;
+  marker.dot.geometry.computeBoundingSphere();
+}
+
+/** Mostra/nasconde mesh, punto ed etichetta di un marcatore. */
+export function setMarkerVisible(marker, visible) {
+  marker.mesh.visible = visible;
+  marker.dot.visible = visible;
+  if (!visible && marker.labelEl) marker.labelEl.style.display = 'none';
+}
+
 /* =============================================================================
    TETTO MASSIMO IN PIXEL PER LA MESH DEI MARCATORI
 

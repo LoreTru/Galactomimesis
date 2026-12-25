@@ -36,6 +36,28 @@
         <option value="50">Griglia: 50×</option>
         <option value="0.5">Griglia: 0.5×</option>
       </select>
+      <select id="gridModeSelect">
+        <option value="both">Griglie: galattica + terrestre</option>
+        <option value="galactic">Griglie: solo galattica</option>
+        <option value="equatorial">Griglie: solo terrestre</option>
+        <option value="none">Griglie: nessuna</option>
+      </select>
+      <div id="gridTimePanel">
+        <div id="gridTimeRow">
+          <input type="datetime-local" id="gridTimeInput" step="1" placeholder="AAAA-MM-GGTHH:MM:SS" title="Data e ora locali per la griglia terrestre">
+          <button id="gridTimeNow" type="button" title="Imposta data e ora attuali">Adesso</button>
+        </div>
+        <div id="gridTimeInfo"></div>
+      </div>
+      <div id="gridSitePanel">
+        <div id="gridSiteRow">
+          <input type="text" id="siteLatInput" placeholder="Lat. luogo (+N)" autocomplete="off" spellcheck="false"
+                 aria-label="Latitudine del luogo" title="Latitudine del luogo in gradi decimali, Nord positivo (es. 45.07)">
+          <input type="text" id="siteLonInput" placeholder="Lon. luogo (+E)" autocomplete="off" spellcheck="false"
+                 aria-label="Longitudine del luogo" title="Longitudine del luogo in gradi decimali, Est positivo (es. 7.40; Ovest = negativa)">
+        </div>
+        <div id="gridSiteInfo"></div>
+      </div>
     </div>
   </div>
   <div id="hint">trascina per ruotare · rotella/pinch per zoom</div>
