@@ -40,11 +40,21 @@ export function findIndexById(catalog, targetId) {
 
    ATTENZIONE (errore già commesso una volta): ra va passato in GRADI
    DECIMALI, non in ore sessagesimali. */
+/** True se almeno uno tra ra/dec/dist è presente nella querystring (anche se
+    vuoto o non valido): serve a distinguere "nessun oggetto personalizzato
+    richiesto" da "richiesto ma non valido". */
+export function hasCustomQueryParams(urlParams) {
+  return urlParams.has('ra') || urlParams.has('dec') || urlParams.has('dist');
+}
+
 export function parseCustomObjectFromQuery(urlParams) {
   const raStr = urlParams.get('ra');
   const decStr = urlParams.get('dec');
   const distStr = urlParams.get('dist');
-  if (raStr === null || decStr === null || distStr === null) return null; // non tutti e tre presenti, ok, non è un errore
+  // Un parametro vuoto o fatto di soli spazi conta come mancante: prima
+  // Number('') valeva 0 e "?ra=&dec=&dist=5" produceva un oggetto a RA 0°, Dec 0°.
+  const isBlank = s => s === null || s.trim() === '';
+  if (isBlank(raStr) || isBlank(decStr) || isBlank(distStr)) return null; // non tutti e tre presenti, ok, non è un errore
 
   const ra = Number(raStr), dec = Number(decStr), dist = Number(distStr);
   if (!Number.isFinite(ra)) {
@@ -77,26 +87,29 @@ export function parseCustomObjectFromQuery(urlParams) {
   };
 }
 
-/** Risolve l'indice di partenza nel catalogo da querystring (?id= oppure
-    ?pos=), con fallback a 0. Non gestisce il caso ra/dec/dist (quello va
-    controllato separatamente PRIMA di chiamare questa funzione, perché ha
-    priorità e non riguarda un indice nel catalogo). */
+/** Risolve l'indice nel catalogo da querystring (?id= oppure ?pos=).
+    Restituisce -1 se il parametro è presente ma non valido (o se non c'è
+    nessuno dei due): prima, in quel caso, tornava 0 e il widget mostrava il
+    primo oggetto del catalogo (M42) senza che l'utente lo sapesse — ora è il
+    chiamante a decidere cosa mostrare. Non gestisce il caso ra/dec/dist
+    (quello va controllato separatamente PRIMA di chiamare questa funzione,
+    perché ha priorità e non riguarda un indice nel catalogo). */
 export function resolveStartIndex(catalog, urlParams) {
   const idParam = urlParams.get('id');
   if (idParam !== null) {
-    const found = findIndexById(catalog, idParam);
+    const found = findIndexById(catalog, idParam.trim());
     if (found !== -1) return found;
-    console.warn(`Nessun oggetto con id "${idParam}" nel catalogo — avvio con il primo oggetto.`);
-    return 0;
+    console.warn(`Nessun oggetto con id "${idParam}" nel catalogo.`);
+    return -1;
   }
 
   const posParam = urlParams.get('pos');
   if (posParam !== null) {
-    const n = Number(posParam);
+    const n = posParam.trim() === '' ? NaN : Number(posParam);
     if (Number.isInteger(n) && n >= 0 && n < catalog.length) return n;
-    console.warn(`Indice "${posParam}" non valido (0-${catalog.length - 1} atteso) — avvio con il primo oggetto.`);
-    return 0;
+    console.warn(`Indice "${posParam}" non valido (0-${catalog.length - 1} atteso).`);
+    return -1;
   }
 
-  return 0;
+  return -1;
 }

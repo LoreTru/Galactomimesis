@@ -296,7 +296,7 @@
       <code id="url-output">—</code>
       <button type="button" id="copy-btn">Copia</button>
     </div>
-    <p class="note">Nota: i parametri <code>ra</code> / <code>dec</code> / <code>dist</code> / <code>name</code> qui generati sono una proposta di convenzione per un'eventuale ricerca "custom" via querystring, non è verificato che il widget pubblicato li supporti già — controlla le release notes del progetto prima di affidarti a questo link.</p>
+    <p class="note">Nota: i parametri <code>ra</code> / <code>dec</code> (gradi decimali), <code>dist</code> (anni luce) e <code>name</code> sono quelli letti dal widget. Qui i valori vengono convertiti e controllati (la virgola decimale è accettata); il widget ne ricontrolla comunque l'intervallo.</p>
   </section>
 
 </div>
@@ -351,19 +351,35 @@
       : 'Formato: -05° 23\' 15.0" (accetta anche -05:23:15 o -05 23 15)';
   });
 
-  // Estrae fino a 3 numeri (d/h, m, s) da una stringa sessagesimale, gestendo il segno a parte
+  // Numero decimale rigoroso. Accetta anche la virgola come separatore
+  // decimale (input italiano, es. "83,82"): prima parseFloat("83,82") dava 83
+  // in silenzio e il campo non risultava nemmeno evidenziato come non valido.
+  // numero intero/decimale (virgola o punto), con esponente opzionale (1e3, 2.5E6):
+  // la v0.7 accettava l'esponente perché usava Number(), va mantenuto
+  const NUM_RE = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/;
+  function parseStrictNumber(str){
+    str = str.trim();
+    if (!NUM_RE.test(str)) return null;
+    return parseFloat(str.replace(',', '.'));
+  }
+
+  // Estrae fino a 3 numeri (d/h, m, s) da una stringa sessagesimale, gestendo
+  // il segno a parte. Il decimale può essere '.' o ','; minuti e secondi
+  // devono stare in [0, 60); testo estraneo (lettere diverse da h/m/s/d) = non valido.
   function parseSexagesimal(str){
     str = str.trim();
     if (!str) return null;
     let sign = 1;
     if (str[0] === '-'){ sign = -1; str = str.slice(1); }
     else if (str[0] === '+'){ str = str.slice(1); }
-    const nums = str.match(/[\d.]+/g);
-    if (!nums || nums.length === 0) return null;
-    const d = parseFloat(nums[0]) || 0;
-    const m = nums[1] !== undefined ? parseFloat(nums[1]) : 0;
-    const s = nums[2] !== undefined ? parseFloat(nums[2]) : 0;
-    if (isNaN(d) || isNaN(m) || isNaN(s)) return null;
+    if (!/^[\d.,\s:hmsd°′″'"]*$/i.test(str)) return null;
+    const nums = str.match(/\d+(?:[.,]\d+)?/g);
+    if (!nums || nums.length === 0 || nums.length > 3) return null;
+    const vals = nums.map(n => parseFloat(n.replace(',', '.')));
+    const d = vals[0];
+    const m = vals[1] !== undefined ? vals[1] : 0;
+    const s = vals[2] !== undefined ? vals[2] : 0;
+    if (m >= 60 || s >= 60) return null;
     return sign * (d + m / 60 + s / 3600);
   }
 
@@ -372,7 +388,7 @@
     if (!raw) return null;
     let deg;
     if (raMode === 'deg'){
-      deg = parseFloat(raw);
+      deg = parseStrictNumber(raw);
     } else {
       deg = parseSexagesimal(raw);
       if (deg !== null) deg = deg * 15; // ore -> gradi
@@ -387,7 +403,7 @@
     if (!raw) return null;
     let deg;
     if (decMode === 'deg'){
-      deg = parseFloat(raw);
+      deg = parseStrictNumber(raw);
     } else {
       deg = parseSexagesimal(raw);
     }
@@ -399,8 +415,8 @@
   function parseDist(){
     const raw = distInput.value.trim();
     if (!raw) return null;
-    const val = parseFloat(raw);
-    if (isNaN(val) || val <= 0) return null;
+    const val = parseStrictNumber(raw);
+    if (val === null || isNaN(val) || val <= 0) return null;
     const unit = distUnit.value;
     if (unit === 'ly') return val;
     if (unit === 'pc') return val * 3.26156;

@@ -15,63 +15,130 @@
    concordi tra loro indipendentemente da questo dettaglio.
    ============================================================================= */
 import * as THREE from "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.185.1/three.module.min.js";
-import { LY_PER_KPC, raDecDistToCartesian, galacticDirToSceneDir, galacticPointToScenePosition } from './coords.js';
+import { LY_PER_KPC, R_SUN_LY, raDecDistToCartesian, galacticDirToSceneDir, galacticPointToScenePosition } from './coords.js';
 
-/* Nomi dei bracci, assegnati ai 4 bracci generati in ordine sequenziale a 90°
-   l'uno dall'altro. Questo ordine (Norma -> Scutum-Centaurus -> Sagittario ->
-   Perseo, ciascuno offset di 90°) non è arbitrario: riproduce la "condizione
-   di similarità" usata in un modello pubblicato a 4 bracci simmetrici
-   (Vallée 2017, "A guided map to the spiral arms in the galactic disk of the
-   Milky Way", Astron. Rev. — the model explicitly offsets each arm by 90° in
-   sequenza rispetto al Braccio di Norma).
-   ATTENZIONE — cosa NON è verificato: la calibrazione assoluta di quale
-   direzione del cielo corrisponda a "Norma" qui è approssimata (allineata
-   grossolanamente alla tangente nota del Braccio di Norma, longitudine
-   galattica ≈ -33°/327°, da Vallée 2017 e Melnik & Rautiainen 2011), ma dato
-   che nella realtà i quattro bracci NON sono equidistanti in longitudine
-   osservata (le tangenti reali sono a circa 49° Sagittario, 31° Scutum,
-   -22,5° Perseo, -33° Norma — non spaziate di 90°), gli altri tre bracci di
-   questo modello semplificato non cadranno esattamente sulle rispettive
-   tangenti reali. L'ordine e il nome sono quindi corretti concettualmente,
-   la direzione precisa nel cielo è approssimata.
+/* =============================================================================
+   BRACCI: NOMI, CALIBRAZIONE E ANCORAGGIO DELLE ETICHETTE  (rivisti nella v0.8)
 
-   Calibrazione EFFETTIVAMENTE calcolata (non solo dichiarata a parole): ho
-   risolto numericamente l'offset che porta il punto del Braccio di Norma a
-   longitudine galattica ≈ -33° (nel punto in cui r=8 kpc, come proxy
-   grossolano del punto di tangenza). Con questo unico punto calibrato, gli
-   altri tre bracci del modello a spaziatura fissa di 90° cadono a:
-   Scutum-Centaurus ≈ +12° (reale ≈ +31°, scarto ~19°), Sagittario ≈ +57°
-   (reale ≈ +49°, scarto ~8°), Perseo ≈ -78° (reale ≈ -22,5°, scarto ~55°).
-   Lo scarto su Perseo è quindi rilevante: la sua etichetta nel widget NON è
-   vicina alla direzione reale del Braccio di Perseo nel cielo — limite
-   intrinseco del modello a 4 bracci equidistanti, resta segnalato perché è
-   l'unico punto dove lo scarto è abbastanza ampio da poter fuorviare se
-   letto come dato invece che come schema. */
-const ARM_NAMES = ["Norma", "Scutum-Centaurus", "Sagittario", "Perseo"];
-const NORMA_CALIBRATION_OFFSET_DEG = 29.61; // calcolato per scansione numerica, non un valore scelto a occhio
+   Il modello genera 4 spirali logaritmiche identiche (pitch 12°, r da 3 a 13
+   kpc) sfasate di 90° in azimut. L'idea dei 4 bracci a 90° viene da Vallée
+   2017, "A guided map to the spiral arms in the galactic disk of the Milky
+   Way" (Astron. Rev.): nel testo recuperato in revisione il suo modello ha
+   m=4 bracci con offset di 90°, ma pitch 13° (il 12° usato qui è una scelta
+   del progetto, non quella dell'articolo).
+
+   COSA ERA SBAGLIATO NELLE v0.6/0.7. I nomi erano assegnati nell'ordine
+   Norma, Scutum-Centaurus, Sagittario, Perseo, e l'offset 29,61° era stato
+   ricavato portando «Norma» a l ≈ −33° "nel punto a r = 8 kpc". Quel punto
+   non è la tangenza di Norma, che sta a R ≈ R0·sin(33°) ≈ 4,5 kpc: la
+   calibrazione usava un proxy sbagliato. Lo scarto di ~55° su Perseo, a
+   suo tempo descritto come "limite intrinseco del modello a spaziatura
+   fissa", dipendeva da quel proxy e dall'assegnazione dei nomi: non era un
+   limite del modello. (Anche il valore "Perseo −22,5°" usato come
+   riferimento era l'INIZIO del braccio secondo Vallée 2017, non una
+   tangenza.)
+
+   VERIFICA (v0.8). Per ciascun braccio ho calcolato, sulla geometria qui
+   sotto (che NON è cambiata rispetto alla v0.7), le direzioni di tangenza
+   (estremi della longitudine galattica l lungo il braccio, solo r < R0) e il
+   raggio con cui incrocia la linea Sole-Centro dal lato opposto al Centro.
+   La replica Python di questo calcolo coincide con l'esecuzione di questo
+   file (posizione delle etichette uguale a 0,1° / 0,01 kpc).
+
+     braccio (indice)   tangenze nel modello         riferimento
+     0  Scutum-Centaurus  +31,9° ; 310,4°            Vallée: Scutum ~31°, Crux-Centaurus ~310°;
+                                                      Reid 2019: Sct-Cen 306,1°
+     1  Norma             324,9°  (+21,3° è l'inizio) Reid 2019: Norma 327,5°; Vallée ~329°
+     3  Sagittario        +52,9° ; 284,8°            Vallée: Sagittarius ~50°, Carina ~284°;
+                                                      Reid 2019: Sgr-Car 285,6°
+     2  Perseo            (nessuna di riferimento)   raggio a β=0: 10,2 kpc contro ~10,1 kpc
+                                                      (Reid, estrapolato) — confronto debole
+
+   Gli scarti sulle tangenze sono ≤ 4,3°. Riferimenti: estratti con WebFetch
+   dal testo dei paper (Reid et al. 2019, ApJ 885, 131, Tab. 2; Vallée 2017,
+   arXiv:1711.05228), NON riletti a mano sul PDF. L'estrapolazione di Reid a
+   β=0 usa R = R_kink·exp[−(β−β_kink)·tanψ]: forma dell'equazione dalla
+   conoscenza dell'autore della revisione, non riletta ([Inferenza]).
+
+   Le etichette sono ancorate dove l'identificazione è più solida:
+   - Norma, Scutum-Centaurus, Sagittario: sulla tangenza del IV quadrante
+     (l negativa, r < R0);
+   - Perseo: nella direzione dell'anticentro (l = 180°), dove il braccio
+     incrocia r ≈ 10,2 kpc, cioè ~2 kpc oltre il Sole.
+   Prima erano a metà sviluppo (t = 0,5), che per due bracci cadeva sul lato
+   lontano della Galassia.
+
+   LIMITI CHE RESTANO: 4 bracci identici con pitch costante e r da 3 a 13 kpc
+   (i bracci reali sono segmenti con raggi diversi); manca il braccio
+   Locale / Sperone di Orione; l'identificazione di «Perseo» poggia su un
+   solo confronto.
+   ============================================================================= */
+const ARM_DEFS = [
+  { name: "Scutum-Centaurus", anchor: 'tangent-IV' },   // indice 0
+  { name: "Norma",            anchor: 'tangent-IV' },   // indice 1
+  { name: "Perseo",           anchor: 'anticentre' },   // indice 2
+  { name: "Sagittario",       anchor: 'tangent-IV' }    // indice 3
+];
+const NUM_ARMS = ARM_DEFS.length;
+const BASE_OFFSET_DEG = 29.61; // valore invariato dalla v0.7; vedi sopra: NON è la calibrazione di "Norma"
+const PITCH_RAD = THREE.MathUtils.degToRad(12);
+const R_START_KPC = 3, R_END_KPC = 13;
+const THETA_SPAN = Math.log(R_END_KPC / R_START_KPC) / Math.tan(PITCH_RAD);
+const R0_KPC = R_SUN_LY / LY_PER_KPC;
+
+function armRadiusKpc(theta) {
+  return R_START_KPC * Math.exp(theta * Math.tan(PITCH_RAD));
+}
+function armPhi(armIndex, theta) {
+  return theta + THREE.MathUtils.degToRad(BASE_OFFSET_DEG) + (armIndex / NUM_ARMS) * Math.PI * 2;
+}
+
+/** Parametro theta del punto dove ancorare l'etichetta del braccio. */
+function findArmAnchorTheta(armIndex, kind) {
+  if (kind === 'anticentre') {
+    // phi = π: direzione Centro -> Sole prolungata oltre il Sole (l = 180°)
+    const phi0 = armPhi(armIndex, 0);
+    for (let n = -3; n <= 4; n++) {
+      const theta = Math.PI - phi0 + 2 * Math.PI * n;
+      if (theta >= 0 && theta <= THETA_SPAN) return theta;
+    }
+  } else if (kind === 'tangent-IV') {
+    // minimo locale della longitudine eliocentrica l tra i punti interni
+    // (r < R0) con l in (−90°, 0): tangenza nel IV quadrante
+    const N = 4000;
+    const sample = i => {
+      const theta = (i / N) * THETA_SPAN;
+      const r = armRadiusKpc(theta);
+      const phi = armPhi(armIndex, theta);
+      return { theta, r, l: Math.atan2(r * Math.sin(phi), r * Math.cos(phi) + R0_KPC) };
+    };
+    let prev = sample(0), cur = sample(1), best = null;
+    for (let i = 1; i < N; i++) {
+      const next = sample(i + 1);
+      const isMin = cur.l < prev.l && cur.l <= next.l;
+      if (isMin && cur.r < R0_KPC && cur.l < 0 && cur.l > -Math.PI / 2 && (best === null || cur.l < best.l)) best = cur;
+      prev = cur; cur = next;
+    }
+    if (best) return best.theta;
+  }
+  return THETA_SPAN * 0.5; // ripiego: metà sviluppo (comportamento della v0.7)
+}
 
 function generateSpiralArms() {
-  const numArms = 4;
-  const pitch = THREE.MathUtils.degToRad(12);
   const pointsPerArm = 900;
-  const rStartKpc = 3, rEndKpc = 13;
-  const thetaSpan = Math.log(rEndKpc / rStartKpc) / Math.tan(pitch);
-  const baseOffset = THREE.MathUtils.degToRad(NORMA_CALIBRATION_OFFSET_DEG);
 
   const positions = [];
   const arms = [];
-  for (let arm = 0; arm < numArms; arm++) {
-    const armOffset = baseOffset + (arm / numArms) * Math.PI * 2;
-    let midPoint = null;
+  for (let arm = 0; arm < NUM_ARMS; arm++) {
     for (let i = 0; i < pointsPerArm; i++) {
       const t = i / pointsPerArm;
-      const theta = t * thetaSpan;
-      const rKpc = rStartKpc * Math.exp(theta * Math.tan(pitch));
+      const theta = t * THETA_SPAN;
+      const rKpc = armRadiusKpc(theta);
 
       // scatter per dare "spessore" visivo al braccio — non è un dato osservativo
       const angleScatter = (Math.random() - 0.5) * 0.25;
       const radiusScatter = 1 + (Math.random() - 0.5) * 0.15;
-      const phi = theta + armOffset + angleScatter;
+      const phi = armPhi(arm, theta) + angleScatter;
       const r = rKpc * radiusScatter * LY_PER_KPC;
 
       const Xc = r * Math.cos(phi);
@@ -83,19 +150,14 @@ function generateSpiralArms() {
       // Centro Galattico, quindi nessuna traslazione, solo rotazione)
       const { pos } = galacticPointToScenePosition(Xc, Yc, Zc);
       positions.push(pos.x, pos.y, pos.z);
-
-      // punto di ancoraggio per l'etichetta: centro geometrico del braccio
-      // (senza scatter), a metà del suo sviluppo
-      if (i === Math.floor(pointsPerArm * 0.5)) {
-        const rMidKpc = rStartKpc * Math.exp(theta * Math.tan(pitch));
-        const phiMid = theta + armOffset;
-        const rMid = rMidKpc * LY_PER_KPC;
-        const { pos: midPos } = galacticPointToScenePosition(
-          rMid * Math.cos(phiMid), rMid * Math.sin(phiMid), 0);
-        midPoint = midPos;
-      }
     }
-    arms.push({ name: ARM_NAMES[arm], position: midPoint });
+
+    // punto di ancoraggio dell'etichetta: sulla curva senza scatter
+    const thetaA = findArmAnchorTheta(arm, ARM_DEFS[arm].anchor);
+    const rA = armRadiusKpc(thetaA) * LY_PER_KPC;
+    const phiA = armPhi(arm, thetaA);
+    const { pos: anchorPos } = galacticPointToScenePosition(rA * Math.cos(phiA), rA * Math.sin(phiA), 0);
+    arms.push({ name: ARM_DEFS[arm].name, position: anchorPos });
   }
   return { positions: new Float32Array(positions), arms };
 }

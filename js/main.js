@@ -7,21 +7,37 @@ import * as THREE from "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.185.1/
 
 import { GM_VER } from './version.js';
 import { raDecDistToCartesian, computeEarthPos, R_SUN_LY } from './coords.js';
-import { loadCatalog, parseCustomObjectFromQuery, resolveStartIndex } from './catalog.js';
+import { loadCatalog, parseCustomObjectFromQuery, hasCustomQueryParams, resolveStartIndex } from './catalog.js';
 import { buildGalaxy } from './galaxy.js';
-import { buildGalacticGrid, applyGridScale as applyGridScaleTo, updateGridLabels } from './grid.js';
+import { buildGalacticGrid, buildEquatorialGrid, applyGridScale as applyGridScaleTo, updateGridLabels, setGridOrientation, setHorizonCircle, TERRESTRIAL_GRID_RATIO } from './grid.js';
+import { earthOrientationMatrix, parseLocalInputValue, toLocalInputValue, formatUtc, isWithinValidatedRange, VALIDATED_YEAR_FROM, VALIDATED_YEAR_TO } from './earth-orientation.js';
+import { sunDirectionJ2000, earthFixedDirection, sceneToEarthFixed, directionToLatLon, horizonCircle, parseAngleInput, formatLat, formatLon } from './observability.js';
 import { createOrbitControls } from './controls.js';
-import { createEarthMarker, createObjectMarker, updateObjectMarker, updateMarkerLine, removeObjectMarker, computeFraming, clampMarkerToMaxPixels } from './markers.js';
+import { createEarthMarker, createObjectMarker, updateObjectMarker, updateMarkerLine, removeObjectMarker, computeFraming, clampMarkerToMaxPixels, moveMarker, setMarkerVisible } from './markers.js';
 import {
   buildObjectList, filterObjectList, setObjectItemDisplayed, uncheckAllObjectItems,
-  updateInfoPanel as renderInfoPanel, setupCollapsiblePanel, setupResizeHandler, renderDisclaimer
+  updateInfoPanel as renderInfoPanel, showInfoMessage, setupCollapsiblePanel, collapseIfOverlapping, setupResizeHandler, renderDisclaimer
 } from './ui.js';
 import { projectLabelToScreen } from './label-utils.js';
 
 /* =============================================================================
    CATALOGO
    ============================================================================= */
-const CATALOG = await loadCatalog('./catalog.json');
+let CATALOG;
+try {
+  CATALOG = await loadCatalog('./catalog.json');
+} catch (err) {
+  // Senza catalogo non si può avviare nulla. Nelle v0.6/0.7 l'errore era
+  // visibile solo in console e la pagina restava nera e muta: ora il motivo
+  // compare nel pannello info (testo, non HTML) e disclaimer/pannello
+  // restano utilizzabili. L'errore viene comunque rilanciato (console).
+  renderDisclaimer(document.getElementById('disclaimer'), GM_VER);
+  setupCollapsiblePanel(document.getElementById('info'), document.getElementById('infoToggle'));
+  showInfoMessage(document.getElementById('infoContent'),
+    `Impossibile caricare il catalogo (catalog.json): ${err.message}. ` +
+    `Se hai aperto la pagina da un file locale (file://), servila tramite un server http(s).`);
+  throw err;
+}
 
 /* =============================================================================
    SETUP SCENA
@@ -58,9 +74,11 @@ function updateArmLabels() {
 }
 
 /* =============================================================================
-   GRIGLIA DI COORDINATE GALATTICHE
+   GRIGLIE DI COORDINATE: galattica (l, b) e terrestre (λ, φ — asse ed
+   equatore terrestri proiettati sulla sfera celeste, orientati in un istante)
    ============================================================================= */
 const { galacticGrid, gridLabelEls } = buildGalacticGrid(scene, EARTH_POS, armLabelsContainer);
+const { equatorialGrid, eqLabelEls } = buildEquatorialGrid(scene, EARTH_POS, armLabelsContainer);
 
 /* =============================================================================
    MARCATORE TERRA (fisso) + materiale della linea (condiviso da tutti gli
@@ -68,6 +86,38 @@ const { galacticGrid, gridLabelEls } = buildGalacticGrid(scene, EARTH_POS, armLa
    ============================================================================= */
 const earthMarker = createEarthMarker(scene, EARTH_POS);
 const lineMat = new THREE.LineBasicMaterial({ color: 0xeee8aa }); // giallo paglierino
+
+/* =============================================================================
+   MARCATORI DELLA GRIGLIA TERRESTRE (v0.11): luogo di osservazione e Sole
+
+   Stanno sul raggio della griglia terrestre (metà di quello
+   della galattica) e seguono la sua visibilità. Il luogo è lo zenit di (lat,
+   lon) sulla griglia; il Sole è il PUNTO SUB-SOLARE, cioè le coordinate della
+   griglia dove, all'istante scelto, il Sole è esattamente allo zenit: nella
+   scena sta nella direzione del Sole, e la sua etichetta riporta le
+   coordinate che la griglia gli assegna (Mᵀ · direzione del Sole).
+   ============================================================================= */
+const SITE_COLOR = 0xffffff;   // bianco: stesso colore del cerchio dell'orizzonte (di cui il luogo è il "polo")
+const SUN_COLOR = 0xffe933;    // giallo vivo: fuori dalla palette degli oggetti
+const SITE_STORAGE_KEY = 'galactomimesis.site';
+
+function createTerrestrialMarker(color) {
+  const marker = createObjectMarker(scene, color);
+  const labelEl = document.createElement('div');
+  labelEl.className = 'objMarkerLabel';
+  labelEl.style.color = '#' + color.toString(16).padStart(6, '0');
+  labelEl.style.display = 'none';
+  armLabelsContainer.appendChild(labelEl);
+  marker.labelEl = labelEl;
+  setMarkerVisible(marker, false);
+  return marker;
+}
+const siteMarker = createTerrestrialMarker(SITE_COLOR);
+const sunMarker = createTerrestrialMarker(SUN_COLOR);
+
+let gridTimeMs = NaN;      // ultimo istante valido della casella data/ora (NaN finché non c'è)
+let siteDir = null;        // zenit del luogo nel sistema della griglia terrestre ([x,y,z]) oppure null
+let siteLabelText = '';
 
 /* =============================================================================
    CONTROLLI ORBIT
@@ -105,6 +155,42 @@ const COLOR_PALETTE = [
 
 function getMaxDisplayedDistance(entries) {
   return entries.reduce((max, e) => Math.max(max, e.distance_ly), 0);
+}
+
+/* Raggio delle griglie = distanza massima degli oggetti visualizzati (o una
+   distanza di default se non ce n'è nessuno) x fattore scelto dal menu. Vale
+   per entrambe le griglie; dalla v0.11 la terrestre ha in più il rapporto
+   TERRESTRIAL_GRID_RATIO (0.5 × la galattica). */
+function applyGridScales() {
+  const maxDist = getMaxDisplayedDistance(currentEntries);
+  const radiusBase = maxDist > 0 ? maxDist : DEFAULT_GRID_DISTANCE_LY;
+  applyGridScaleTo(galacticGrid, radiusBase, gridScaleFactor);
+  applyGridScaleTo(equatorialGrid, radiusBase, gridScaleFactor * TERRESTRIAL_GRID_RATIO);
+  updateTerrestrialMarkers();
+}
+
+/* Posizione, dimensione, visibilità ed etichetta dei marcatori del Sole e del
+   luogo. Da richiamare a ogni cambio di raggio, di istante, di luogo e di
+   modalità delle griglie. */
+function updateTerrestrialMarkers() {
+  const visible = equatorialGrid.visible;
+  const haveTime = Number.isFinite(gridTimeMs);
+  setMarkerVisible(sunMarker, visible && haveTime);
+  setMarkerVisible(siteMarker, visible && siteDir !== null);
+  const R = equatorialGrid.scale.x;
+  if (haveTime) {
+    const s = sunDirectionJ2000(gridTimeMs);
+    moveMarker(sunMarker, new THREE.Vector3(s[0], s[1], s[2]).multiplyScalar(R).add(EARTH_POS), R * 0.01);
+    const sub = directionToLatLon(sceneToEarthFixed(earthOrientationMatrix(gridTimeMs), s));
+    const text = `Sole allo zenit (φ=${formatLat(sub.latDeg, 2)} λ=${formatLon(sub.lonDeg, 2)})`;
+    if (sunMarker.labelEl.textContent !== text) sunMarker.labelEl.textContent = text;
+  }
+  if (siteDir) {
+    const p = new THREE.Vector3(siteDir[0], siteDir[1], siteDir[2]).applyQuaternion(equatorialGrid.quaternion)
+      .multiplyScalar(R).add(EARTH_POS);
+    moveMarker(siteMarker, p, R * 0.01);
+    if (siteMarker.labelEl.textContent !== siteLabelText) siteMarker.labelEl.textContent = siteLabelText;
+  }
 }
 
 /* =============================================================================
@@ -200,7 +286,7 @@ function setDisplayedEntries(entries) {
   camera.updateProjectionMatrix();
   controls.update();
 
-  applyGridScaleTo(galacticGrid, maxDist > 0 ? maxDist : DEFAULT_GRID_DISTANCE_LY, gridScaleFactor);
+  applyGridScales();
 
   renderInfoPanel(document.getElementById('infoContent'), entries);
 }
@@ -248,19 +334,125 @@ pivotSelect.addEventListener('change', () => {
 const gridScaleSelect = document.getElementById('gridScaleSelect');
 gridScaleSelect.addEventListener('change', () => {
   gridScaleFactor = parseFloat(gridScaleSelect.value);
-  const maxDist = getMaxDisplayedDistance(currentEntries);
-  applyGridScaleTo(galacticGrid, maxDist > 0 ? maxDist : DEFAULT_GRID_DISTANCE_LY, gridScaleFactor);
+  applyGridScales();
 });
+
+/* Quali griglie mostrare (le due sono indipendenti: entrambe, solo una,
+   nessuna). Non viene azzerato da Applica/Reset (a differenza della scala): è
+   una preferenza di visualizzazione, non legata all'insieme di oggetti. Le
+   etichette di una griglia nascosta le nasconde updateGridLabels; i marcatori
+   del luogo e del Sole e il cerchio dell'orizzonte appartengono alla griglia
+   terrestre e spariscono con lei. */
+const gridModeSelect = document.getElementById('gridModeSelect');
+function applyGridMode() {
+  const mode = gridModeSelect.value;
+  galacticGrid.visible = (mode === 'both' || mode === 'galactic');
+  equatorialGrid.visible = (mode === 'both' || mode === 'equatorial');
+  updateTerrestrialMarkers();   // cerchio dell'orizzonte: figlio della griglia terrestre, ne segue la visibilità da solo
+}
+gridModeSelect.addEventListener('change', applyGridMode);
+applyGridMode();
+
+/* Istante della griglia terrestre. All'apertura il campo è riempito con data e
+   ora LOCALI del dispositivo ed è modificabile; la griglia viene orientata
+   (rotazione terrestre + precessione, earth-orientation.js) per quell'istante.
+   Non c'è aggiornamento continuo: per riportarla all'ora attuale c'è il
+   pulsante «Adesso» (o un ricaricamento della pagina). Un valore non valido
+   lascia la griglia all'ultimo istante valido. Come la modalità delle griglie,
+   non viene azzerato da Applica/Reset. */
+const gridTimeInput = document.getElementById('gridTimeInput');
+const gridTimeNowBtn = document.getElementById('gridTimeNow');
+const gridTimeInfo = document.getElementById('gridTimeInfo');
+function applyGridTime() {
+  const ms = parseLocalInputValue(gridTimeInput.value);
+  if (Number.isNaN(ms)) {
+    gridTimeInput.classList.add('invalid');
+    gridTimeInfo.textContent = 'Data/ora non valida: la griglia resta all\'ultimo istante valido.';
+    return;
+  }
+  gridTimeInput.classList.remove('invalid');
+  gridTimeMs = ms;
+  setGridOrientation(equatorialGrid, earthOrientationMatrix(ms));
+  updateTerrestrialMarkers();
+  gridTimeInfo.textContent = formatUtc(ms) + (isWithinValidatedRange(ms) ? '' :
+    ` — fuori da ${VALIDATED_YEAR_FROM}–${VALIDATED_YEAR_TO}: precisione non verificata`);
+}
+function setGridTimeNow() {
+  gridTimeInput.value = toLocalInputValue(new Date());
+  applyGridTime();
+}
+gridTimeInput.addEventListener('input', applyGridTime);
+gridTimeInput.addEventListener('change', applyGridTime);
+gridTimeNowBtn.addEventListener('click', setGridTimeNow);
+setGridTimeNow();
+
+/* Luogo di osservazione: due caselle (latitudine, longitudine) in gradi
+   decimali, Nord e Est positivi, latitudine GEODETICA come in GPS e mappe. Il
+   luogo compare sulla griglia terrestre come marcatore (il suo zenit) con il
+   cerchio dell'orizzonte a 90° da esso. Caselle vuote = nessun luogo. Un valore
+   non valido (o una sola casella riempita) toglie il luogo e lo dice qui sotto,
+   invece di lasciarne uno vecchio che potrebbe ingannare. Non viene azzerato da
+   Applica/Reset. È ricordato SOLO in questo browser (localStorage), non
+   nell'indirizzo della pagina: un link condiviso non porta con sé il luogo. */
+const siteLatInput = document.getElementById('siteLatInput');
+const siteLonInput = document.getElementById('siteLonInput');
+const gridSiteInfo = document.getElementById('gridSiteInfo');
+function applySite() {
+  const lat = parseAngleInput(siteLatInput.value, 90);
+  const lon = parseAngleInput(siteLonInput.value, 180);
+  const latBad = Number.isNaN(lat), lonBad = Number.isNaN(lon);
+  siteLatInput.classList.toggle('invalid', latBad);
+  siteLonInput.classList.toggle('invalid', lonBad);
+  const messages = [];
+  if (latBad) messages.push('Latitudine non valida: gradi decimali da −90 a +90 (Nord positivo).');
+  if (lonBad) messages.push('Longitudine non valida: gradi decimali da −180 a +180 (Est positivo).');
+  if (!latBad && !lonBad && (lat === null) !== (lon === null)) messages.push('Inserisci entrambe le coordinate del luogo.');
+  gridSiteInfo.textContent = messages.join(' ');
+  if (typeof lat === 'number' && typeof lon === 'number' && !latBad && !lonBad) {
+    siteDir = earthFixedDirection(lat, lon);
+    siteLabelText = `Luogo (φ=${formatLat(lat, 3)} λ=${formatLon(lon, 3)})`;
+    setHorizonCircle(equatorialGrid, horizonCircle(siteDir));
+    saveSite();
+  } else {
+    siteDir = null;
+    siteLabelText = '';
+    setHorizonCircle(equatorialGrid, null);
+    if (lat === null && lon === null) saveSite();   // caselle svuotate: il luogo ricordato si cancella
+  }
+  updateTerrestrialMarkers();
+}
+function saveSite() {
+  try { localStorage.setItem(SITE_STORAGE_KEY, JSON.stringify({ lat: siteLatInput.value, lon: siteLonInput.value })); } catch (e) { /* archivio non disponibile: nessun effetto */ }
+}
+function loadSite() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SITE_STORAGE_KEY));
+    if (saved && typeof saved.lat === 'string' && typeof saved.lon === 'string' && saved.lat.length < 40 && saved.lon.length < 40) {
+      siteLatInput.value = saved.lat;
+      siteLonInput.value = saved.lon;
+    }
+  } catch (e) { /* nessun valore ricordato o archivio non disponibile */ }
+}
+siteLatInput.addEventListener('input', applySite);
+siteLonInput.addEventListener('input', applySite);
+loadSite();
+applySite();
 
 /* =============================================================================
    PANNELLO INFO COLLASSABILE + RESIZE + DISCLAIMER
    ============================================================================= */
-setupCollapsiblePanel(document.getElementById('info'), document.getElementById('infoToggle'));
+const infoPanelEl = document.getElementById('info');
+const topbarPanelEl = document.getElementById('topbar');
+// espandere un pannello chiude l'altro solo se i due si coprirebbero (schermi
+// piccoli): vedi collapseIfOverlapping in ui.js
+setupCollapsiblePanel(infoPanelEl, document.getElementById('infoToggle'), false, 'i', '−',
+  () => collapseIfOverlapping(infoPanelEl, topbarPanelEl));
 // avviato COLLASSATO: la lista di 205 oggetti + filtro + pulsanti + due
 // select occupa molto spazio — su mobile, se partisse espanso, coprirebbe
 // gran parte del canvas e renderebbe difficile ruotare/zoomare finché non
 // lo si chiude a mano. L'utente lo apre quando vuole scegliere gli oggetti.
-setupCollapsiblePanel(document.getElementById('topbar'), document.getElementById('topbarToggle'), true, '☰', '−');
+setupCollapsiblePanel(topbarPanelEl, document.getElementById('topbarToggle'), true, '☰', '−',
+  () => collapseIfOverlapping(topbarPanelEl, infoPanelEl));
 setupResizeHandler(camera, renderer, container);
 renderDisclaimer(document.getElementById('disclaimer'), GM_VER);
 
@@ -275,8 +467,14 @@ function animate() {
     clampMarkerToMaxPixels(marker, camera, container.clientHeight, MAX_MARKER_PIXELS);
     projectLabelToScreen(marker.labelEl, marker.mesh.position, camera, container);
   }
+  for (const marker of [sunMarker, siteMarker]) {
+    if (!marker.mesh.visible) continue;
+    clampMarkerToMaxPixels(marker, camera, container.clientHeight, MAX_MARKER_PIXELS);
+    projectLabelToScreen(marker.labelEl, marker.mesh.position, camera, container);
+  }
   updateArmLabels();
   updateGridLabels(gridLabelEls, galacticGrid, EARTH_POS, camera, container);
+  updateGridLabels(eqLabelEls, equatorialGrid, EARTH_POS, camera, container);
   renderer.render(scene, camera);
 }
 animate();
@@ -294,6 +492,7 @@ animate();
    ============================================================================= */
 const urlParams = new URLSearchParams(window.location.search);
 const parsedCustom = parseCustomObjectFromQuery(urlParams);
+let startupMessage = null; // avviso mostrato nel pannello info quando la querystring non è utilizzabile
 
 if (parsedCustom) {
   uncheckAllObjectItems(objectItems);
@@ -301,7 +500,19 @@ if (parsedCustom) {
 } else if (urlParams.has('id') || urlParams.has('pos')) {
   const startIndex = resolveStartIndex(CATALOG, urlParams);
   uncheckAllObjectItems(objectItems);
-  setDisplayedEntries([CATALOG[startIndex]]);
+  if (startIndex === -1) {
+    // prima (v0.6/0.7) veniva mostrato il primo oggetto del catalogo (M42)
+    // senza avviso a schermo; ora nessun oggetto + messaggio esplicito
+    setDisplayedEntries([]);
+    const which = urlParams.has('id') ? `id="${urlParams.get('id')}"` : `pos="${urlParams.get('pos')}"`;
+    startupMessage = `Nessun oggetto trovato per ${which}. Controlla il valore (vedi catalog.json) o scegli dalla lista.`;
+  } else {
+    setDisplayedEntries([CATALOG[startIndex]]);
+  }
 } else {
   setDisplayedEntries([]);
+  if (hasCustomQueryParams(urlParams)) {
+    startupMessage = 'Parametri ra/dec/dist mancanti o non validi: oggetto personalizzato ignorato (ra e dec in gradi decimali, dist in anni luce).';
+  }
 }
+if (startupMessage) showInfoMessage(document.getElementById('infoContent'), startupMessage);
