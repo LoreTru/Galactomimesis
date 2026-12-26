@@ -1,8 +1,10 @@
 # Galactomimesis
 
-Current version: 0.13
+Current version: 0.14
 
 **A 3D view of where you are looking in the Milky Way.**
+
+Live try: https://loretru.github.io/Galactomimesis
 
 Galactomimesis is a lightweight, browser-based 3D visualizer for amateur astronomers. It represents the Milky Way, the Earth and chosen deep-sky objects in a common galactic reference frame, making it possible to visualize the direction of observation from Earth and the position of an object within the Galaxy.
 
