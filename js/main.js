@@ -391,7 +391,10 @@ applyLayers();
 const whenWherePanelEl = document.getElementById('whenWherePanel');
 const LOW_SCREEN = '(max-height: 699px)';
 const TWO_COLUMN_SCREEN = '(max-height: 480px) and (min-width: 641px)';   // = media query a due colonne di style.css, con barra in basso affiancata (> 640px)
-whenWherePanelEl.open = !window.matchMedia(LOW_SCREEN).matches || window.matchMedia(TWO_COLUMN_SCREEN).matches;
+const defaultWhenWhereOpen = () => !window.matchMedia(LOW_SCREEN).matches || window.matchMedia(TWO_COLUMN_SCREEN).matches;
+let whenWhereTouched = false;   // v0.14: true dopo che l'utente ha aperto o chiuso la sezione: da allora decide lui
+whenWherePanelEl.open = defaultWhenWhereOpen();
+whenWherePanelEl.querySelector('summary').addEventListener('click', () => { whenWhereTouched = true; });
 whenWherePanelEl.addEventListener('toggle', () => {
   if (whenWherePanelEl.open) collapseIfOverlapping(topbarPanelEl, infoPanelEl);
 });
@@ -489,15 +492,158 @@ const topbarPanelEl = document.getElementById('topbar');
 // espandere un pannello chiude l'altro solo se i due si coprirebbero (schermi
 // piccoli): vedi collapseIfOverlapping in ui.js
 setupCollapsiblePanel(infoPanelEl, document.getElementById('infoToggle'), false, 'i', '−',
-  () => collapseIfOverlapping(infoPanelEl, topbarPanelEl));
+  () => { scheduleFit(); collapseIfOverlapping(infoPanelEl, topbarPanelEl); });
 // avviato COLLASSATO: la lista di 205 oggetti + filtro + pulsanti + due
 // select occupa molto spazio — su mobile, se partisse espanso, coprirebbe
 // gran parte del canvas e renderebbe difficile ruotare/zoomare finché non
 // lo si chiude a mano. L'utente lo apre quando vuole scegliere gli oggetti.
 setupCollapsiblePanel(topbarPanelEl, document.getElementById('topbarToggle'), true, '☰', '−',
-  () => collapseIfOverlapping(topbarPanelEl, infoPanelEl));
+  () => { scheduleFit(); collapseIfOverlapping(topbarPanelEl, infoPanelEl); });
 setupResizeHandler(camera, renderer, container);
 renderDisclaimer(document.getElementById('disclaimer'), GM_VER);
+
+/* =============================================================================
+   DIMENSIONE DEL TESTO (v0.14) e ALTEZZA DELLA LISTA OGGETTI
+
+   I pulsanti + e − in basso a destra scelgono una scala del testo tra FONT_STEPS
+   (1 = dimensione originale). La scala è la variabile CSS --fs su <html>: in
+   style.css ogni font-size e la larghezza dei pannelli sono moltiplicati per
+   essa, quindi cambiano insieme pannelli, etichette 3D, suggerimento e
+   disclaimer. La scelta è ricordata solo in questo browser (localStorage);
+   uno script in <head> di index.html la applica prima della prima
+   visualizzazione (stessa chiave).
+
+   Con testo più grande il pannello comandi diventa più alto: fino alla 0.13 la
+   lista oggetti si accorciava con riserve fisse in px (valide solo a scala 1);
+   ora fitTopbar() misura. Il pannello non deve scendere sotto il primo
+   elemento della barra in basso che gli sta sotto (disclaimer, pulsanti del
+   testo, pulsante «i» del pannello info compresso), meno 4 px: se lo fa,
+   accorcia la lista di quanto sborda (minimo 100 px × scala; 80 sui telefoni
+   orizzontali con barra impilata). A scala 1 dà le stesse quote delle riserve
+   della 0.13 nei layout a due colonne e impilato.
+   ============================================================================= */
+const FONT_STEPS = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75];
+const FONT_STORAGE_KEY = 'galactomimesis.fontScale';
+const fontPlusBtn = document.getElementById('fontPlus');
+const fontMinusBtn = document.getElementById('fontMinus');
+let fontStep = FONT_STEPS.indexOf(1);
+try {
+  const saved = FONT_STEPS.indexOf(parseFloat(localStorage.getItem(FONT_STORAGE_KEY)));
+  if (saved >= 0) fontStep = saved;
+} catch (e) { /* archivio non disponibile: scala originale */ }
+
+const discEl = document.getElementById('disclaimer');
+const fontScaleEl = document.getElementById('fontScale');
+const bottomBarEl = document.getElementById('bottomBar');
+const hintEl = document.getElementById('hint');
+const COMPACT_STACKED_SCREEN = '(max-height: 480px) and (min-width: 560px) and (max-width: 640px)';
+const LIST_MAX_PX = 220, LIST_MIN_PX = 100, LIST_MIN_COMPACT_PX = 80, LIST_COMFORT_PX = 140, FIT_GAP_PX = 4, INFO_BUTTON_PX = 42;
+
+/** Quota (y) che il bordo inferiore del pannello comandi non deve oltrepassare. */
+function topbarBottomLimit() {
+  const tb = topbarPanelEl.getBoundingClientRect();
+  const hOverlap = (r) => r.left < tb.right && tb.left < r.right;
+  const tops = [];
+  const disc = discEl.getBoundingClientRect(), fonts = fontScaleEl.getBoundingClientRect();
+  if (disc.width > 0 && hOverlap(disc)) tops.push(disc.top);
+  if (fonts.width > 0 && hOverlap(fonts)) tops.push(fonts.top);
+  // pulsante «i» (pannello info compresso), in basso a sinistra; con la barra in
+  // colonna (schermi stretti) sta sopra il disclaimer
+  const bar = getComputedStyle(bottomBarEl);
+  const infoTop = bar.flexDirection === 'column'
+    ? disc.top - (parseFloat(bar.rowGap) || 0) - INFO_BUTTON_PX
+    : bottomBarEl.getBoundingClientRect().bottom - INFO_BUTTON_PX;
+  if (hOverlap({ left: 12, right: 12 + INFO_BUTTON_PX })) tops.push(infoTop);
+  return (tops.length ? Math.min(...tops) : window.innerHeight - 12) - FIT_GAP_PX;
+}
+
+/** Il suggerimento «trascina per ruotare…» (in alto a destra) si nasconde se il
+    pannello comandi aperto lo coprirebbe (con testo grande succede anche su
+    schermi larghi). */
+function updateHint() {
+  hintEl.style.visibility = '';
+  if (topbarPanelEl.classList.contains('collapsed') || getComputedStyle(hintEl).display === 'none') return;
+  const a = hintEl.getBoundingClientRect(), b = topbarPanelEl.getBoundingClientRect();
+  if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hintEl.style.visibility = 'hidden';
+}
+
+function fitTopbar(retry = true) {
+  updateHint();
+  fitInfo();
+  const tc = document.getElementById('topbarContent');
+  tc.style.maxHeight = '';
+  if (topbarPanelEl.classList.contains('collapsed')) return;
+  // «Luogo e istante»: finché l'utente non la apre o chiude lui, la regola dello schermo (v0.13) è provata a ogni
+  // misura; se con la sezione aperta il pannello non ci sta, o lascia una lista troppo corta, resta chiusa (si apre a mano)
+  if (retry && !whenWhereTouched) whenWherePanelEl.open = defaultWhenWhereOpen();
+  const fs = FONT_STEPS[fontStep], k = Math.min(fs, 1);
+  const minPx = (window.matchMedia(COMPACT_STACKED_SCREEN).matches ? LIST_MIN_COMPACT_PX : LIST_MIN_PX) * k;
+  objectListEl.style.maxHeight = (LIST_MAX_PX * fs) + 'px';
+  // quanto manca perché il pannello ci stia: lo sbordo oltre il limite più l'eventuale contenuto che scorre
+  // (il pannello è già limitato in altezza dal viewport: la sua parte che scorre non si vede nel suo bordo inferiore)
+  const overNow = () => topbarPanelEl.getBoundingClientRect().bottom - topbarBottomLimit() + Math.max(0, tc.scrollHeight - tc.clientHeight);
+  let prevOver = Infinity, prevMax = objectListEl.style.maxHeight;
+  for (let i = 0; i < 3; i++) {   // 2-3 passaggi: il primo può lasciare qualche pixel per arrotondamenti
+    const over = overNow();
+    if (over <= 0.5) break;
+    // se accorciare la lista non serve più (a due colonne l'altezza la decide la colonna delle opzioni) si torna indietro
+    if (over >= prevOver - 0.5) { objectListEl.style.maxHeight = prevMax; break; }
+    prevOver = over; prevMax = objectListEl.style.maxHeight;
+    objectListEl.style.maxHeight = Math.max(minPx, objectListEl.offsetHeight - over) + 'px';
+  }
+  const left = overNow();
+  const cramped = whenWherePanelEl.open && objectListEl.offsetHeight < LIST_COMFORT_PX * k;
+  if (retry && !whenWhereTouched && whenWherePanelEl.open && (left > 0.5 || cramped)) {
+    whenWherePanelEl.open = false;
+    return fitTopbar(false);
+  }
+  // ultima risorsa (testo molto grande su schermo piccolo): il pannello resta nello spazio libero e scorre al suo interno
+  if (left > 0.5) tc.style.maxHeight = Math.max(96, tc.clientHeight - left) + 'px';
+}
+
+/** Con testo grande il pannello info aperto può salire fino a coprire il pulsante ☰ (in alto a sinistra): ne limita
+    l'altezza (il testo scorre) lasciando libera la fascia del pulsante. A scala 1 non cambia nulla. */
+const infoContentEl = document.getElementById('infoContent');
+const TOP_CLEAR_PX = 12 + 40 + 4;
+function fitInfo() {
+  infoContentEl.style.maxHeight = '';
+  if (infoPanelEl.classList.contains('collapsed')) return;
+  const over = TOP_CLEAR_PX - bottomBarEl.getBoundingClientRect().top;
+  if (over > 0.5) infoContentEl.style.maxHeight = Math.max(48, infoContentEl.offsetHeight - over) + 'px';
+}
+let fitQueued = false;
+function scheduleFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitTopbar(); });
+}
+window.addEventListener('resize', scheduleFit);
+topbarPanelEl.addEventListener('transitionend', scheduleFit);
+objectFilterEl.addEventListener('input', scheduleFit);
+if (typeof ResizeObserver !== 'undefined') {
+  // i blocchi che cambiano altezza (righe che vanno a capo, messaggi sotto data/luogo,
+  // sezione «Luogo e istante» aperta/chiusa, disclaimer): non la lista, così non c'è ciclo
+  const ro = new ResizeObserver(scheduleFit);
+  for (const id of ['objectFilter', 'objectListActions', 'pivotScaleRow', 'gridToggles', 'whenWherePanel', 'disclaimer', 'fontScale', 'infoContent']) {
+    ro.observe(document.getElementById(id));
+  }
+}
+
+function applyFontScale(save) {
+  const s = FONT_STEPS[fontStep], pct = Math.round(s * 100) + '%';
+  document.documentElement.style.setProperty('--fs', String(s));
+  document.documentElement.classList.toggle('fsUp', s > 1);
+  fontMinusBtn.disabled = fontStep === 0;
+  fontPlusBtn.disabled = fontStep === FONT_STEPS.length - 1;
+  fontMinusBtn.title = fontMinusBtn.disabled ? `Testo al ${pct} (minimo)` : `Riduci il testo (ora ${pct})`;
+  fontPlusBtn.title = fontPlusBtn.disabled ? `Testo al ${pct} (massimo)` : `Ingrandisci il testo (ora ${pct})`;
+  if (save) { try { localStorage.setItem(FONT_STORAGE_KEY, String(s)); } catch (e) { /* non ricordata */ } }
+  scheduleFit();
+  if (save) collapseIfOverlapping(topbarPanelEl, infoPanelEl);   // con testo più grande i due pannelli possono coprirsi
+}
+fontPlusBtn.addEventListener('click', () => { if (fontStep < FONT_STEPS.length - 1) { fontStep++; applyFontScale(true); } });
+fontMinusBtn.addEventListener('click', () => { if (fontStep > 0) { fontStep--; applyFontScale(true); } });
+applyFontScale(false);
 
 /* =============================================================================
    RENDER LOOP

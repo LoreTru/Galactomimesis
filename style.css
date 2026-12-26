@@ -1,4 +1,5 @@
 :root {
+    --fs: 1;   /* scala del testo (v0.14): la imposta main.js con i pulsanti + e −; 1 = dimensione originale */
     --bg: #05070d;
     --panel-bg: rgba(10, 14, 24, 0.88);
     --border: #2a3348;
@@ -14,7 +15,7 @@
   canvas:active { cursor: grabbing; }
 
   select { background: var(--panel-bg); color: var(--text); border:1px solid var(--border);
-    border-radius:6px; padding:8px 10px; font-size:14px; max-width:340px; }
+    border-radius:6px; padding:8px 10px; font-size: calc(14px * var(--fs)); max-width: calc(340px * var(--fs)); }
 
   /* =========================================================================
      PANNELLI COLLASSABILI — comportamento condiviso tra #info e #topbar
@@ -48,18 +49,18 @@
     display:flex; align-items:flex-end; justify-content:space-between; gap:12px;
     pointer-events:none; }
   #bottomBar > * { pointer-events:auto; }
-  #info { position:relative; flex:0 1 480px; min-width:0; color: var(--text);
-    font-size:13px; line-height:1.5; }
+  #info { position:relative; flex:0 1 calc(480px * var(--fs)); min-width:0; color: var(--text);
+    font-size: calc(13px * var(--fs)); line-height:1.5; }
   #info.collapsed { flex:0 0 40px; }
   #info #infoContent { max-height:40vh; overflow-y:auto; margin-top: 26px; }
-  #info h3 { margin:0 0 6px 0; font-size:16px; color: var(--accent); padding-right:22px; }
+  #info h3 { margin:0 0 6px 0; font-size: calc(16px * var(--fs)); color: var(--accent); padding-right:22px; }
   #info .row { color: var(--muted); margin:2px 0; }
-  #info .warn { color: var(--warn); margin-top:8px; font-size:11.5px; }
-  #info .src { color: var(--muted); margin-top:6px; font-size:11px; font-style:italic; }
+  #info .warn { color: var(--warn); margin-top:8px; font-size: calc(11.5px * var(--fs)); }
+  #info .src { color: var(--muted); margin-top:6px; font-size: calc(11px * var(--fs)); font-style:italic; }
 
   /* --- pannello controlli (ricerca oggetti, perno, scala griglia), in alto
      a sinistra --- */
-  #topbar { top:12px; left:12px; right:12px; max-width:340px; }
+  #topbar { top:12px; left:12px; right:12px; max-width: calc(340px * var(--fs)); }
   #topbar.collapsed { right:auto; }
   /* schermi bassi (es. telefono in orizzontale): il contenuto scorre dentro il
      pannello invece di uscire dal viewport; il pulsante resta fermo. 24px =
@@ -69,23 +70,15 @@
 
   #objectFilter { width:100%; box-sizing:border-box; background: rgba(255,255,255,0.06);
     color: var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px;
-    font-size:13px; margin-bottom:6px; }
+    font-size: calc(13px * var(--fs)); margin-bottom:6px; }
   #objectFilter::placeholder { color: var(--muted); }
-  /* altezza massima: 220px, ma su schermi bassi (v0.10) si accorcia per lasciare
-     posto agli altri blocchi del pannello senza coprire il pulsante info in
-     basso. 459px = altezza dei blocchi fissi con «Luogo e istante» APERTA
-     (v0.13: erano 490px; il pannello è più basso di 31px per perno+scala su
-     una riga e interruttori in una riga, più la riga del titolo della sezione);
-     con la sezione chiusa (regola :has() sotto) il riferimento scende a 363px,
-     cioè la lista ne guadagna 96. Le prime dichiarazioni sono il ripiego per i
-     browser senza min()/max()/dvh/:has() */
-  #objectList { max-height:220px; max-height: max(100px, min(220px, calc(100vh - 459px)));
-    max-height: max(100px, min(220px, calc(100dvh - 459px)));
+  /* altezza massima della lista: 220px a scala 1. Su schermi bassi la accorcia
+     main.js (fitTopbar, v0.14) misurando dove stanno davvero disclaimer, pulsanti
+     del testo e pulsante «i»: prima (v0.10-0.13) erano riserve fisse in px,
+     valide solo alla dimensione di testo originale. */
+  #objectList { max-height: calc(220px * var(--fs));
     overflow-y:auto; display:flex; flex-direction:column; gap:1px; }
-  #topbarContent:has(#whenWherePanel:not([open])) #objectList {
-    max-height: max(100px, min(220px, calc(100vh - 363px)));
-    max-height: max(100px, min(220px, calc(100dvh - 363px))); }
-  .objectItem { display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text);
+  .objectItem { display:flex; align-items:center; gap:6px; font-size: calc(12px * var(--fs)); color: var(--text);
     padding:3px 4px; border-radius:3px; cursor:pointer; }
   .objectItem:hover { background: rgba(255,255,255,0.07); }
   .objectItem input[type="checkbox"] { flex-shrink:0; margin:0; }
@@ -95,101 +88,113 @@
   .objectItem.hidden { display:none; }
   #objectListActions { display:flex; gap:8px; margin-top:8px; }
   #objectListActions button { flex:1; background: rgba(255,255,255,0.08); color: var(--text);
-    border:1px solid var(--border); border-radius:4px; padding:6px; font-size:12px; cursor:pointer; }
+    border:1px solid var(--border); border-radius:4px; padding:6px; font-size: calc(12px * var(--fs)); cursor:pointer; }
   #objectListActions button:hover { background: rgba(255,255,255,0.16); }
 
-  #hint { position:absolute; top:14px; right:14px; color: var(--muted); font-size:12px; z-index:10; }
+  /* v0.14: con testo grande il suggerimento andrebbe a capo e si estenderebbe fino a coprire il pulsante ☰ (e ne
+     intercetterebbe i clic): larghezza massima che lascia libero il pulsante, e nessuna intercettazione di clic */
+  #hint { position:absolute; top:14px; right:14px; max-width: calc(100% - 78px); text-align:right; pointer-events:none;
+    color: var(--muted); font-size: calc(12px * var(--fs)); z-index:10; }
 
   /* le regole base del disclaimer stanno PRIMA della media query: a parità di
      specificità vince la regola scritta dopo, quindi gli override per gli
      schermi stretti devono venire per ultimi */
-  #disclaimer { flex:0 1 auto; margin-left:auto; padding-right:2px; color: var(--muted); font-size:11px;
-    line-height:1.5; text-align:right; max-width:60%; }
+  /* v0.14: il disclaimer sta in #bottomRight insieme ai pulsanti + e − del testo
+     (angolo in basso a destra); margin-left/max-width che prima aveva il
+     disclaimer ora li ha il contenitore */
+  #bottomRight { flex:0 1 auto; margin-left:auto; max-width:60%; display:flex; align-items:flex-end; gap:8px; }
+  #disclaimer { flex:0 1 auto; min-width:0; padding-right:2px; color: var(--muted); font-size: calc(11px * var(--fs));
+    line-height:1.5; text-align:right; }
   #disclaimer a { color: var(--muted); }
+  /* pulsanti di dimensione fissa (non scalano): restano fermi sotto il dito mentre si cambia il testo */
+  #fontScale { flex:0 0 auto; display:flex; flex-direction:column; gap:2px; }
+  #fontScale button { width:24px; height:24px; padding:0; box-sizing:border-box; display:flex; align-items:center;
+    justify-content:center; background: rgba(255,255,255,0.06); color: var(--text); border:1px solid var(--border);
+    border-radius:6px; font-family:inherit; font-size:15px; line-height:1; cursor:pointer; user-select:none; }
+  #fontScale button:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+  #fontScale button:disabled { opacity:0.35; cursor:default; }
 
   /* schermi stretti: pannello info e disclaimer in colonna; il suggerimento
      in alto sparisce mentre il pannello controlli è aperto (si sovrapponeva) */
   @media (max-width: 640px) {
     #bottomBar { flex-direction:column; align-items:stretch; gap:8px; }
-    #info { flex:0 0 auto; max-width:480px; }
+    #info { flex:0 0 auto; max-width: calc(480px * var(--fs)); }
     #info.collapsed { flex:0 0 40px; align-self:flex-start; }
-    #disclaimer { max-width:none; margin-left:0; }
+    #bottomRight { max-width:none; margin-left:0; justify-content:flex-end; }
+    #disclaimer { flex:1 1 auto; }
     #topbar:not(.collapsed) ~ #hint { display:none; }
   }
 
-  #distlabel { position:absolute; pointer-events:none; color: var(--accent); font-size:12px;
+  #distlabel { position:absolute; pointer-events:none; color: var(--accent); font-size: calc(12px * var(--fs));
     background: rgba(5,7,13,0.7); padding:2px 6px; border-radius:4px; z-index:9; white-space:nowrap; }
   #armLabels { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:8; }
-  .armLabel { position:absolute; transform: translate(-50%, -50%); color:#9fb3d9; font-size:11px;
+  .armLabel { position:absolute; transform: translate(-50%, -50%); color:#9fb3d9; font-size: calc(11px * var(--fs));
     letter-spacing:0.04em; text-shadow: 0 0 4px rgba(5,7,13,0.9), 0 0 2px rgba(5,7,13,0.9);
     white-space:nowrap; }
-  .gridLabel { position:absolute; transform: translate(-50%, -50%); color:#7fb877; font-size:10px;
+  .gridLabel { position:absolute; transform: translate(-50%, -50%); color:#7fb877; font-size: calc(10px * var(--fs));
     text-shadow: 0 0 4px rgba(5,7,13,0.9), 0 0 2px rgba(5,7,13,0.9); white-space:nowrap; }
   .gridLabel.eqLabel { color:#f0a6b8; }
 
   /* istante della griglia terrestre (data/ora locali, modificabili) */
   #gridTimeRow { display:flex; gap:6px; }
   #gridTimeInput { flex:1; min-width:0; box-sizing:border-box; background: var(--panel-bg); color: var(--text);
-    border:1px solid var(--border); border-radius:6px; padding:7px 8px; font-size:13px;
+    border:1px solid var(--border); border-radius:6px; padding:7px 8px; font-size: calc(13px * var(--fs));
     font-family:inherit; color-scheme: dark; }
   #gridTimeInput.invalid { border-color:#d9534f; }
   #gridTimeNow { flex:0 0 auto; background: rgba(255,255,255,0.08); color: var(--text);
-    border:1px solid var(--border); border-radius:6px; padding:6px 10px; font-size:12px; cursor:pointer; }
+    border:1px solid var(--border); border-radius:6px; padding:6px 10px; font-size: calc(12px * var(--fs)); cursor:pointer; }
   #gridTimeNow:hover { background: rgba(255,255,255,0.16); }
-  #gridTimeInfo { margin-top:4px; font-size:11px; color: var(--muted); }
+  #gridTimeInfo { margin-top:4px; font-size: calc(11px * var(--fs)); color: var(--muted); }
 
   /* luogo di osservazione (lat/lon, gradi decimali) — v0.11 */
   #gridSiteRow { display:flex; gap:6px; }
   #siteLatInput, #siteLonInput { flex:1; min-width:0; box-sizing:border-box; background: var(--panel-bg);
-    color: var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 8px; font-size:13px;
+    color: var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 8px; font-size: calc(13px * var(--fs));
     font-family:inherit; }
   #siteLatInput::placeholder, #siteLonInput::placeholder { color: var(--muted); }
   #siteLatInput.invalid, #siteLonInput.invalid { border-color:#d9534f; }
-  #gridSiteInfo { margin-top:4px; font-size:11px; color: var(--warn); }
+  #gridSiteInfo { margin-top:4px; font-size: calc(11px * var(--fs)); color: var(--warn); }
   #gridSiteInfo:empty { display:none; }
-  .objMarkerLabel { position:absolute; transform: translate(7px, -7px); font-size:11px;
+  .objMarkerLabel { position:absolute; transform: translate(7px, -7px); font-size: calc(11px * var(--fs));
     font-weight:600; text-shadow: 0 0 4px rgba(5,7,13,0.9), 0 0 2px rgba(5,7,13,0.9);
     white-space:nowrap; pointer-events:none; }
 
   /* --- v0.13: perno e scala sulla stessa riga, quattro interruttori, sezione
      «Luogo e istante» comprimibile --- */
   #pivotScaleRow { display:flex; gap:6px; }
-  #pivotScaleRow select { flex:1; min-width:0; font-size:13px; padding:7px 6px; }
+  #pivotScaleRow select { flex:1; min-width:0; font-size: calc(13px * var(--fs)); padding:7px 6px; }
   #gridToggles { display:flex; gap:6px; }
   .chip { flex:1; display:flex; align-items:center; justify-content:center; gap:5px; min-width:0;
     background: rgba(255,255,255,0.10); color: var(--text); border:1px solid var(--accent);
-    border-radius:6px; padding:6px 2px; font-size:12px; font-family:inherit; cursor:pointer;
+    border-radius:6px; padding:6px 2px; font-size: calc(12px * var(--fs)); font-family:inherit; cursor:pointer;
     white-space:nowrap; }
   .chip:hover { background: rgba(255,255,255,0.16); }
   .chip[aria-pressed="false"] { background:transparent; border-color: var(--border); color: var(--muted); }
   .chip[aria-pressed="false"] i { opacity:0.35; }
   .chip i { display:inline-block; width:8px; height:8px; border-radius:50%; flex:0 0 8px; }
-  #whenWherePanel summary { cursor:pointer; color: var(--muted); font-size:12px; padding:2px 0 6px;
+  #whenWherePanel summary { cursor:pointer; color: var(--muted); font-size: calc(12px * var(--fs)); padding:2px 0 6px;
     user-select:none; }
   #whenWherePanel:not([open]) summary { padding-bottom:2px; }
   #whenWherePanel > div + div { margin-top:8px; }
-  @media (max-width: 360px) { .chip { font-size:11px; gap:3px; } }
+  @media (max-width: 360px) { .chip { font-size: calc(11px * var(--fs)); gap:3px; } }
 
   /* telefono in orizzontale (basso e largo): due colonne, oggetti a sinistra e
      opzioni a destra, così il pannello non deve scorrere. La stessa condizione
      è in main.js (apre «Luogo e istante» per default) */
   @media (max-height: 480px) and (min-width: 560px) {
-    #topbar { max-width:640px; }
+    #topbar { max-width: calc(640px * var(--fs)); }
     #topbarContent { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
       grid-template-rows: auto auto auto 1fr; gap:8px 12px; align-items:start; }
     #objectPanel { grid-column:1; grid-row:1 / 5; }
     #pivotScaleRow, #gridToggles, #whenWherePanel { grid-column:2; }
-    /* 187px = altezza fissa della colonna sinistra (filtro, pulsanti, spazi) + margini + riga alta del disclaimer
-       (in basso a destra, 3 righe): la lista si accorcia fin dove serve perché il pannello non lo copra */
-    #objectList, #topbarContent:has(#whenWherePanel:not([open])) #objectList {
-      max-height: max(100px, min(220px, calc(100vh - 187px)));
-      max-height: max(100px, min(220px, calc(100dvh - 187px))); }
     #topbar:not(.collapsed) ~ #hint { display:none; }
   }
-  /* fino a 640px di larghezza la barra in basso si impila (info sopra, disclaimer sotto) e sale di ~50px: la lista si accorcia di altrettanto
-     (minimo 80px, non 100) e «Luogo e istante» parte chiusa (main.js), perché la colonna destra aperta sarebbe più alta della sinistra */
-  @media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) {
-    #objectList, #topbarContent:has(#whenWherePanel:not([open])) #objectList {
-      max-height: max(80px, min(220px, calc(100vh - 237px)));
-      max-height: max(80px, min(220px, calc(100dvh - 237px))); }
-  }
+
+  /* --- v0.14: testo più grande (classe fsUp su <html>, impostata da main.js
+     quando la scala è > 1): le righe a più campi possono andare a capo, invece
+     di tagliare il testo. A scala 1 e sotto il layout è quello della 0.13. --- */
+  html.fsUp #gridToggles, html.fsUp #pivotScaleRow, html.fsUp #gridTimeRow, html.fsUp #gridSiteRow { flex-wrap:wrap; }
+  html.fsUp .chip { flex:1 1 auto; }
+  html.fsUp #pivotScaleRow select { flex:1 1 calc(130px * var(--fs)); }
+  html.fsUp #gridTimeInput { flex:1 1 calc(190px * var(--fs)); }
+  html.fsUp #siteLatInput, html.fsUp #siteLonInput { flex:1 1 calc(110px * var(--fs)); }

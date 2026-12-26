@@ -10,6 +10,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GALACTOMIMESIS</title>
   <link rel="stylesheet" href="style.css">
+  <!-- v0.14: scala del testo scelta in precedenza (pulsanti + e −), applicata prima della
+       prima visualizzazione per evitare il lampo alla dimensione originale. Stessa chiave
+       e stessi valori di js/main.js (FONT_STEPS). -->
+  <script>
+    try { var fs = parseFloat(localStorage.getItem('galactomimesis.fontScale'));
+      if (fs >= 0.5 && fs <= 3) { document.documentElement.style.setProperty('--fs', String(fs)); if (fs > 1) document.documentElement.classList.add('fsUp'); } } catch (e) {}
+  </script>
 </head>
 <body>
 <div id="container">
@@ -82,7 +89,13 @@
       <button id="infoToggle" class="panelToggle" title="Comprimi">−</button>
       <div id="infoContent" class="panelContent"></div>
     </div>
-    <div id="disclaimer"></div>
+    <div id="bottomRight">
+      <div id="disclaimer"></div>
+      <div id="fontScale" role="group" aria-label="Dimensione del testo">
+        <button type="button" id="fontPlus" title="Ingrandisci il testo" aria-label="Ingrandisci il testo">+</button>
+        <button type="button" id="fontMinus" title="Riduci il testo" aria-label="Riduci il testo">−</button>
+      </div>
+    </div>
   </div>
 </div>
 
