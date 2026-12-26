@@ -65,10 +65,6 @@ The Galaxy in the widget is a **schematic, procedurally generated drawing**, not
 - **Central bar.** One smooth ellipsoid centred on the Galactic Centre, in the galactic plane, with semi-axes 5 : 2 : 1.5 kpc (ratio 1 : 0.4 : 0.3) and a small spherical nucleus of 0.6 kpc radius (design choice). Its long axis is at 27° to the Sun-Centre line, with the near end towards positive galactic longitudes. The orientation agrees with the literature: (27 ± 2)° for the bar-bulge [3], inside the 20°-30° range quoted by [6], with the near end at positive longitude [5, 6]. The size and shape, instead, are a **composite** whose numbers come from different structures: the 27° angle is that of the boxy/peanut bulge-bar [3]; the 5 kpc half-length is that of the long bar, 5.0 ± 0.2 kpc, whose angle is quoted as 28°-33° [4]; the 1 : 0.4 : 0.3 ratios are quoted for the bulge-bar [5], which is only about 3.1-3.5 kpc across [5]. The long bar is described as much flatter (about 1 : 0.15 : 0.03, 4-4.5 kpc long, at about 45°) and may be an artefact of spiral features at the end of the bar [5]; Vallée describes a bulge bar of about 2.1 kpc radius at 20°-25°, a long bar of about 4.2 kpc at about 40°, and a nuclear bar [2]. The drawn ellipsoid is therefore thicker than a real long bar and longer than the real bulge-bar: a visual compromise. The boxy/peanut shape and the X-structure of the bulge [3, 4] are not drawn.
 - **Not drawn.** Stellar, gas and dust density; the thick disc, the halo and a separate bulge; the warp and flare of the disc; the Sun's small height above the mid-plane; the uncertainty of every reference value quoted above.
 
-## Browsers
-
-- Checked with Chromium (software rendering) only; other browsers and real devices have not been tested.
-
 # References
 
 Reference values were taken from the text of each paper through automatic summaries, not by reading the PDFs by hand: check an exact number against the paper before reusing it. "Read" says which part of each paper was seen.
