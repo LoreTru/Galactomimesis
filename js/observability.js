@@ -81,7 +81,10 @@ export function directionToLatLon(v) {
 /* --- cerchio dell'orizzonte ------------------------------------------------- */
 
 /** Punti (direzioni unitarie) del cerchio massimo a 90° da `n` (lo zenit): è
-    l'orizzonte geometrico. Stesso sistema di `n`. */
+    l'orizzonte geometrico. Stesso sistema di `n`. Con `n` = punto sub-solare
+    (v0.12) è il TERMINATORE giorno/notte: i punti della griglia dove il centro
+    del Sole è sull'orizzonte geometrico (nessuna rifrazione, nessun raggio del
+    disco solare, nessun crepuscolo). */
 export function horizonCircle(n, steps = 72) {
   let e1 = [n[1], -n[0], 0];                                // n × z
   let len = Math.hypot(e1[0], e1[1]);

@@ -72,12 +72,19 @@
     font-size:13px; margin-bottom:6px; }
   #objectFilter::placeholder { color: var(--muted); }
   /* altezza massima: 220px, ma su schermi bassi (v0.10) si accorcia per lasciare
-     posto ai pannelli dell'istante e del luogo (v0.11: 450px → 490px, +40px per
-     le caselle del luogo) senza coprire il pulsante info in basso; le prime
-     dichiarazioni sono il ripiego per i browser senza min()/max()/dvh */
-  #objectList { max-height:220px; max-height: max(100px, min(220px, calc(100vh - 490px)));
-    max-height: max(100px, min(220px, calc(100dvh - 490px)));
+     posto agli altri blocchi del pannello senza coprire il pulsante info in
+     basso. 459px = altezza dei blocchi fissi con «Luogo e istante» APERTA
+     (v0.13: erano 490px; il pannello è più basso di 31px per perno+scala su
+     una riga e interruttori in una riga, più la riga del titolo della sezione);
+     con la sezione chiusa (regola :has() sotto) il riferimento scende a 363px,
+     cioè la lista ne guadagna 96. Le prime dichiarazioni sono il ripiego per i
+     browser senza min()/max()/dvh/:has() */
+  #objectList { max-height:220px; max-height: max(100px, min(220px, calc(100vh - 459px)));
+    max-height: max(100px, min(220px, calc(100dvh - 459px)));
     overflow-y:auto; display:flex; flex-direction:column; gap:1px; }
+  #topbarContent:has(#whenWherePanel:not([open])) #objectList {
+    max-height: max(100px, min(220px, calc(100vh - 363px)));
+    max-height: max(100px, min(220px, calc(100dvh - 363px))); }
   .objectItem { display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text);
     padding:3px 4px; border-radius:3px; cursor:pointer; }
   .objectItem:hover { background: rgba(255,255,255,0.07); }
@@ -143,3 +150,46 @@
   .objMarkerLabel { position:absolute; transform: translate(7px, -7px); font-size:11px;
     font-weight:600; text-shadow: 0 0 4px rgba(5,7,13,0.9), 0 0 2px rgba(5,7,13,0.9);
     white-space:nowrap; pointer-events:none; }
+
+  /* --- v0.13: perno e scala sulla stessa riga, quattro interruttori, sezione
+     «Luogo e istante» comprimibile --- */
+  #pivotScaleRow { display:flex; gap:6px; }
+  #pivotScaleRow select { flex:1; min-width:0; font-size:13px; padding:7px 6px; }
+  #gridToggles { display:flex; gap:6px; }
+  .chip { flex:1; display:flex; align-items:center; justify-content:center; gap:5px; min-width:0;
+    background: rgba(255,255,255,0.10); color: var(--text); border:1px solid var(--accent);
+    border-radius:6px; padding:6px 2px; font-size:12px; font-family:inherit; cursor:pointer;
+    white-space:nowrap; }
+  .chip:hover { background: rgba(255,255,255,0.16); }
+  .chip[aria-pressed="false"] { background:transparent; border-color: var(--border); color: var(--muted); }
+  .chip[aria-pressed="false"] i { opacity:0.35; }
+  .chip i { display:inline-block; width:8px; height:8px; border-radius:50%; flex:0 0 8px; }
+  #whenWherePanel summary { cursor:pointer; color: var(--muted); font-size:12px; padding:2px 0 6px;
+    user-select:none; }
+  #whenWherePanel:not([open]) summary { padding-bottom:2px; }
+  #whenWherePanel > div + div { margin-top:8px; }
+  @media (max-width: 360px) { .chip { font-size:11px; gap:3px; } }
+
+  /* telefono in orizzontale (basso e largo): due colonne, oggetti a sinistra e
+     opzioni a destra, così il pannello non deve scorrere. La stessa condizione
+     è in main.js (apre «Luogo e istante» per default) */
+  @media (max-height: 480px) and (min-width: 560px) {
+    #topbar { max-width:640px; }
+    #topbarContent { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+      grid-template-rows: auto auto auto 1fr; gap:8px 12px; align-items:start; }
+    #objectPanel { grid-column:1; grid-row:1 / 5; }
+    #pivotScaleRow, #gridToggles, #whenWherePanel { grid-column:2; }
+    /* 187px = altezza fissa della colonna sinistra (filtro, pulsanti, spazi) + margini + riga alta del disclaimer
+       (in basso a destra, 3 righe): la lista si accorcia fin dove serve perché il pannello non lo copra */
+    #objectList, #topbarContent:has(#whenWherePanel:not([open])) #objectList {
+      max-height: max(100px, min(220px, calc(100vh - 187px)));
+      max-height: max(100px, min(220px, calc(100dvh - 187px))); }
+    #topbar:not(.collapsed) ~ #hint { display:none; }
+  }
+  /* fino a 640px di larghezza la barra in basso si impila (info sopra, disclaimer sotto) e sale di ~50px: la lista si accorcia di altrettanto
+     (minimo 80px, non 100) e «Luogo e istante» parte chiusa (main.js), perché la colonna destra aperta sarebbe più alta della sinistra */
+  @media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) {
+    #objectList, #topbarContent:has(#whenWherePanel:not([open])) #objectList {
+      max-height: max(80px, min(220px, calc(100vh - 237px)));
+      max-height: max(80px, min(220px, calc(100dvh - 237px))); }
+  }

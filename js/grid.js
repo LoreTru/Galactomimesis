@@ -20,7 +20,8 @@
      Dalla v0.11 la griglia terrestre è PIÙ PICCOLA di quella galattica: metà
      del raggio (TERRESTRIAL_GRID_RATIO = 0.5, scelta dell'utente) e porta con sé il cerchio dell'orizzonte
      del luogo (setHorizonCircle); i marcatori del luogo e del Sole, creati in
-     main.js, stanno sullo stesso raggio.
+     main.js, stanno sullo stesso raggio. Dalla v0.12 porta anche il
+     terminatore giorno/notte (setTerminatorCircle), giallo tenue.
 
    Ogni griglia è costruita come direzioni unitarie, poi scalata
    dinamicamente in base alla vista corrente (vedi applyGridScale) invece di
@@ -175,6 +176,39 @@ export function setHorizonCircle(grid, directions) {
   grid.userData.horizon = loop;
 }
 
+/* --- terminatore giorno/notte (v0.12) ---------------------------------------- */
+
+/** Giallo tenue (il Sole vero e proprio è il marcatore giallo vivo): distinto
+    dal bianco dell'orizzonte, dal rosato della griglia e dal verde della
+    galattica. */
+const terminatorMat = new THREE.LineBasicMaterial({ color: 0xe0d078, transparent: true, opacity: 0.7 });
+
+/** Disegna, aggiorna o toglie (null) il terminatore: cerchio massimo a 90° dal
+    punto sub-solare, figlio della griglia terrestre (ne segue raggio,
+    orientamento e visibilità, come l'orizzonte). `directions` sono direzioni
+    unitarie NEL SISTEMA DELLA GRIGLIA. A differenza dell'orizzonte (che
+    cambia solo col luogo) il terminatore cambia a ogni istante: se esiste già
+    con lo stesso numero di vertici se ne riscrivono le posizioni sul posto,
+    senza creare né rilasciare geometrie. */
+export function setTerminatorCircle(grid, directions) {
+  const old = grid.userData.terminator;
+  if (!directions) {
+    if (old) { grid.remove(old); old.geometry.dispose(); grid.userData.terminator = null; }
+    return;
+  }
+  if (old && old.geometry.attributes.position.count === directions.length) {
+    const a = old.geometry.attributes.position;
+    directions.forEach((d, i) => a.setXYZ(i, d[0], d[1], d[2]));
+    a.needsUpdate = true;
+    return;
+  }
+  if (old) { grid.remove(old); old.geometry.dispose(); }
+  const geo = new THREE.BufferGeometry().setFromPoints(directions.map(d => new THREE.Vector3(d[0], d[1], d[2])));
+  const loop = new THREE.LineLoop(geo, terminatorMat);
+  grid.add(loop);
+  grid.userData.terminator = loop;
+}
+
 /* --- comuni --------------------------------------------------------------- */
 
 /** Raggio = distanza dell'oggetto selezionato x fattore scelto dal menu. */
@@ -185,9 +219,12 @@ export function applyGridScale(grid, distanceLy, factor) {
 /** Proietta le etichette di una griglia. Le direzioni unitarie sono ruotate
     con l'orientamento del gruppo (identità per la griglia galattica,
     setGridOrientation per quella terrestre). Se la griglia è nascosta
-    nasconde anche le sue etichette. */
-export function updateGridLabels(labelEls, grid, earthPos, camera, container) {
-  if (!grid.visible) {
+    nasconde anche le sue etichette. `visible` (v0.13) dice se le etichette
+    vanno mostrate: serve perché il gruppo della griglia terrestre resta
+    sempre visibile (porta anche orizzonte e terminatore, che si accendono
+    per conto loro); senza il parametro vale grid.visible. */
+export function updateGridLabels(labelEls, grid, earthPos, camera, container, visible = grid.visible) {
+  if (!visible) {
     labelEls.forEach(({ el }) => { el.style.display = 'none'; });
     return;
   }

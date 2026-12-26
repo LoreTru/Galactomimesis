@@ -9,7 +9,7 @@ import { GM_VER } from './version.js';
 import { raDecDistToCartesian, computeEarthPos, R_SUN_LY } from './coords.js';
 import { loadCatalog, parseCustomObjectFromQuery, hasCustomQueryParams, resolveStartIndex } from './catalog.js';
 import { buildGalaxy } from './galaxy.js';
-import { buildGalacticGrid, buildEquatorialGrid, applyGridScale as applyGridScaleTo, updateGridLabels, setGridOrientation, setHorizonCircle, TERRESTRIAL_GRID_RATIO } from './grid.js';
+import { buildGalacticGrid, buildEquatorialGrid, applyGridScale as applyGridScaleTo, updateGridLabels, setGridOrientation, setHorizonCircle, setTerminatorCircle, TERRESTRIAL_GRID_RATIO } from './grid.js';
 import { earthOrientationMatrix, parseLocalInputValue, toLocalInputValue, formatUtc, isWithinValidatedRange, VALIDATED_YEAR_FROM, VALIDATED_YEAR_TO } from './earth-orientation.js';
 import { sunDirectionJ2000, earthFixedDirection, sceneToEarthFixed, directionToLatLon, horizonCircle, parseAngleInput, formatLat, formatLon } from './observability.js';
 import { createOrbitControls } from './controls.js';
@@ -115,6 +115,15 @@ function createTerrestrialMarker(color) {
 const siteMarker = createTerrestrialMarker(SITE_COLOR);
 const sunMarker = createTerrestrialMarker(SUN_COLOR);
 
+/* Quattro livelli accesi/spenti in modo indipendente (v0.13; prima c'era il
+   menu «Griglie» a 4 modi, in cui luogo e Sole seguivano la griglia terrestre):
+   - galactic: griglia delle coordinate galattiche (e le sue etichette)
+   - terrestrial: griglia delle coordinate terrestri (e le sue etichette)
+   - site: marcatore del luogo e suo cerchio dell'orizzonte
+   - sun: marcatore del Sole (sub-solare) e terminatore
+   Non sono azzerati da Applica/Reset (preferenza di visualizzazione). */
+const layerState = { galactic: true, terrestrial: true, site: true, sun: true };
+
 let gridTimeMs = NaN;      // ultimo istante valido della casella data/ora (NaN finché non c'è)
 let siteDir = null;        // zenit del luogo nel sistema della griglia terrestre ([x,y,z]) oppure null
 let siteLabelText = '';
@@ -173,23 +182,42 @@ function applyGridScales() {
    luogo. Da richiamare a ogni cambio di raggio, di istante, di luogo e di
    modalità delle griglie. */
 function updateTerrestrialMarkers() {
-  const visible = equatorialGrid.visible;
   const haveTime = Number.isFinite(gridTimeMs);
-  setMarkerVisible(sunMarker, visible && haveTime);
-  setMarkerVisible(siteMarker, visible && siteDir !== null);
+  setMarkerVisible(sunMarker, layerState.sun && haveTime);
+  setMarkerVisible(siteMarker, layerState.site && siteDir !== null);
   const R = equatorialGrid.scale.x;
   if (haveTime) {
     const s = sunDirectionJ2000(gridTimeMs);
     moveMarker(sunMarker, new THREE.Vector3(s[0], s[1], s[2]).multiplyScalar(R).add(EARTH_POS), R * 0.01);
-    const sub = directionToLatLon(sceneToEarthFixed(earthOrientationMatrix(gridTimeMs), s));
+    const subDir = sceneToEarthFixed(earthOrientationMatrix(gridTimeMs), s);   // punto sub-solare, sistema della griglia
+    const sub = directionToLatLon(subDir);
     const text = `Sole allo zenit (φ=${formatLat(sub.latDeg, 2)} λ=${formatLon(sub.lonDeg, 2)})`;
     if (sunMarker.labelEl.textContent !== text) sunMarker.labelEl.textContent = text;
+    // terminatore (v0.12): i punti della griglia dove il Sole è sull'orizzonte geometrico = cerchio massimo a 90° dal punto sub-solare
+    setTerminatorCircle(equatorialGrid, horizonCircle(subDir));
+  } else {
+    setTerminatorCircle(equatorialGrid, null);
   }
   if (siteDir) {
     const p = new THREE.Vector3(siteDir[0], siteDir[1], siteDir[2]).applyQuaternion(equatorialGrid.quaternion)
       .multiplyScalar(R).add(EARTH_POS);
     moveMarker(siteMarker, p, R * 0.01);
     if (siteMarker.labelEl.textContent !== siteLabelText) siteMarker.labelEl.textContent = siteLabelText;
+  }
+  syncTerrestrialChildren();
+}
+
+/* Il gruppo della griglia terrestre resta SEMPRE visibile: porta orientamento
+   e raggio di tutto ciò che sta sulla sfera terrestre. La visibilità si decide
+   per figlio: orizzonte → «Luogo», terminatore → «Sole», tutte le altre linee
+   (meridiani e paralleli) → «Terrestre». Va richiamata dopo ogni modifica che
+   può creare un figlio nuovo (setHorizonCircle ne crea uno a ogni cambio di
+   luogo). */
+function syncTerrestrialChildren() {
+  equatorialGrid.visible = true;
+  const { horizon, terminator } = equatorialGrid.userData;
+  for (const child of equatorialGrid.children) {
+    child.visible = child === horizon ? layerState.site : child === terminator ? layerState.sun : layerState.terrestrial;
   }
 }
 
@@ -337,21 +365,36 @@ gridScaleSelect.addEventListener('change', () => {
   applyGridScales();
 });
 
-/* Quali griglie mostrare (le due sono indipendenti: entrambe, solo una,
-   nessuna). Non viene azzerato da Applica/Reset (a differenza della scala): è
-   una preferenza di visualizzazione, non legata all'insieme di oggetti. Le
-   etichette di una griglia nascosta le nasconde updateGridLabels; i marcatori
-   del luogo e del Sole e il cerchio dell'orizzonte appartengono alla griglia
-   terrestre e spariscono con lei. */
-const gridModeSelect = document.getElementById('gridModeSelect');
-function applyGridMode() {
-  const mode = gridModeSelect.value;
-  galacticGrid.visible = (mode === 'both' || mode === 'galactic');
-  equatorialGrid.visible = (mode === 'both' || mode === 'equatorial');
-  updateTerrestrialMarkers();   // cerchio dell'orizzonte: figlio della griglia terrestre, ne segue la visibilità da solo
+/* Interruttori «Galattica», «Terrestre», «Luogo», «Sole» (v0.13): ognuno
+   accende o spegne il proprio elemento, indipendentemente dagli altri. Non
+   vengono azzerati da Applica/Reset (a differenza della scala): sono una
+   preferenza di visualizzazione, non legata all'insieme di oggetti. Le
+   etichette di una griglia spenta le nasconde updateGridLabels. Un luogo
+   digitato mentre «Luogo» è spento non compare finché non lo si riaccende. */
+const layerChips = Array.from(document.querySelectorAll('#gridToggles .chip'));
+function applyLayers() {
+  galacticGrid.visible = layerState.galactic;
+  layerChips.forEach(chip => chip.setAttribute('aria-pressed', String(layerState[chip.dataset.layer])));
+  updateTerrestrialMarkers();   // aggiorna anche la visibilità dei figli della griglia terrestre
 }
-gridModeSelect.addEventListener('change', applyGridMode);
-applyGridMode();
+layerChips.forEach(chip => chip.addEventListener('click', () => {
+  const name = chip.dataset.layer;
+  layerState[name] = !layerState[name];
+  applyLayers();
+}));
+applyLayers();
+
+/* «Luogo e istante»: sezione comprimibile (v0.13). Su schermi bassi parte
+   chiusa per lasciare posto alla lista oggetti; poi la decide l'utente.
+   Aprendola si controlla che non copra il pannello info, come per l'apertura
+   del pannello controlli. */
+const whenWherePanelEl = document.getElementById('whenWherePanel');
+const LOW_SCREEN = '(max-height: 699px)';
+const TWO_COLUMN_SCREEN = '(max-height: 480px) and (min-width: 641px)';   // = media query a due colonne di style.css, con barra in basso affiancata (> 640px)
+whenWherePanelEl.open = !window.matchMedia(LOW_SCREEN).matches || window.matchMedia(TWO_COLUMN_SCREEN).matches;
+whenWherePanelEl.addEventListener('toggle', () => {
+  if (whenWherePanelEl.open) collapseIfOverlapping(topbarPanelEl, infoPanelEl);
+});
 
 /* Istante della griglia terrestre. All'apertura il campo è riempito con data e
    ora LOCALI del dispositivo ed è modificabile; la griglia viene orientata
@@ -473,8 +516,8 @@ function animate() {
     projectLabelToScreen(marker.labelEl, marker.mesh.position, camera, container);
   }
   updateArmLabels();
-  updateGridLabels(gridLabelEls, galacticGrid, EARTH_POS, camera, container);
-  updateGridLabels(eqLabelEls, equatorialGrid, EARTH_POS, camera, container);
+  updateGridLabels(gridLabelEls, galacticGrid, EARTH_POS, camera, container, layerState.galactic);
+  updateGridLabels(eqLabelEls, equatorialGrid, EARTH_POS, camera, container, layerState.terrestrial);
   renderer.render(scene, camera);
 }
 animate();

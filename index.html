@@ -24,40 +24,51 @@
           <button id="resetBtn" type="button">Reset</button>
         </div>
       </div>
-      <select id="pivotSelect">
-        <option value="earth">Perno: Terra</option>
-        <option value="gc">Perno: Centro Galattico</option>
-      </select>
-      <select id="gridScaleSelect">
-        <option value="1">Griglia: 1× (Terra–oggetto)</option>
-        <option value="2">Griglia: 2×</option>
-        <option value="5">Griglia: 5×</option>
-        <option value="10">Griglia: 10×</option>
-        <option value="50">Griglia: 50×</option>
-        <option value="0.5">Griglia: 0.5×</option>
-      </select>
-      <select id="gridModeSelect">
-        <option value="both">Griglie: galattica + terrestre</option>
-        <option value="galactic">Griglie: solo galattica</option>
-        <option value="equatorial">Griglie: solo terrestre</option>
-        <option value="none">Griglie: nessuna</option>
-      </select>
-      <div id="gridTimePanel">
-        <div id="gridTimeRow">
-          <input type="datetime-local" id="gridTimeInput" step="1" placeholder="AAAA-MM-GGTHH:MM:SS" title="Data e ora locali per la griglia terrestre">
-          <button id="gridTimeNow" type="button" title="Imposta data e ora attuali">Adesso</button>
-        </div>
-        <div id="gridTimeInfo"></div>
+      <div id="pivotScaleRow">
+        <select id="pivotSelect" title="Perno della vista: attorno a cosa ruota la camera" aria-label="Perno della vista">
+          <option value="earth">Perno: Terra</option>
+          <option value="gc">Perno: Centro gal.</option>
+        </select>
+        <select id="gridScaleSelect" title="Raggio della griglia galattica rispetto alla distanza Terra–oggetto più lontano tra quelli mostrati (la griglia terrestre è 0,5 volte questa)" aria-label="Scala delle griglie">
+          <option value="1">Griglia 1×</option>
+          <option value="2">Griglia 2×</option>
+          <option value="5">Griglia 5×</option>
+          <option value="10">Griglia 10×</option>
+          <option value="50">Griglia 50×</option>
+          <option value="0.5">Griglia 0.5×</option>
+        </select>
       </div>
-      <div id="gridSitePanel">
-        <div id="gridSiteRow">
-          <input type="text" id="siteLatInput" placeholder="Lat. luogo (+N)" autocomplete="off" spellcheck="false"
-                 aria-label="Latitudine del luogo" title="Latitudine del luogo in gradi decimali, Nord positivo (es. 45.07)">
-          <input type="text" id="siteLonInput" placeholder="Lon. luogo (+E)" autocomplete="off" spellcheck="false"
-                 aria-label="Longitudine del luogo" title="Longitudine del luogo in gradi decimali, Est positivo (es. 7.40; Ovest = negativa)">
-        </div>
-        <div id="gridSiteInfo"></div>
+      <!-- v0.13: quattro interruttori indipendenti al posto del menu "Griglie".
+           Il pallino ha il colore dell'elemento nella scena (legenda). -->
+      <div id="gridToggles" role="group" aria-label="Elementi da mostrare">
+        <button type="button" class="chip" data-layer="galactic" aria-pressed="true"
+                title="Griglia delle coordinate galattiche (l, b)"><i style="background:#7fb877"></i>Galattica</button>
+        <button type="button" class="chip" data-layer="terrestrial" aria-pressed="true"
+                title="Griglia delle coordinate terrestri (latitudine, longitudine), orientata all'istante scelto"><i style="background:#f0a6b8"></i>Terrestre</button>
+        <button type="button" class="chip" data-layer="site" aria-pressed="true"
+                title="Luogo (il suo zenit) e cerchio dell'orizzonte geometrico"><i style="background:#ffffff"></i>Luogo</button>
+        <button type="button" class="chip" data-layer="sun" aria-pressed="true"
+                title="Punto sub-solare (Sole allo zenit) e terminatore giorno/notte"><i style="background:#ffe933"></i>Sole</button>
       </div>
+      <details id="whenWherePanel" open>
+        <summary>Luogo e istante</summary>
+        <div id="gridSitePanel">
+          <div id="gridSiteRow">
+            <input type="text" id="siteLatInput" placeholder="Lat. luogo (+N)" autocomplete="off" spellcheck="false"
+                   aria-label="Latitudine del luogo" title="Latitudine del luogo in gradi decimali, Nord positivo (es. 45.07)">
+            <input type="text" id="siteLonInput" placeholder="Lon. luogo (+E)" autocomplete="off" spellcheck="false"
+                   aria-label="Longitudine del luogo" title="Longitudine del luogo in gradi decimali, Est positivo (es. 7.40; Ovest = negativa)">
+          </div>
+          <div id="gridSiteInfo"></div>
+        </div>
+        <div id="gridTimePanel">
+          <div id="gridTimeRow">
+            <input type="datetime-local" id="gridTimeInput" step="1" placeholder="AAAA-MM-GGTHH:MM:SS" title="Data e ora locali per la griglia terrestre">
+            <button id="gridTimeNow" type="button" title="Imposta data e ora attuali">Adesso</button>
+          </div>
+          <div id="gridTimeInfo"></div>
+        </div>
+      </details>
     </div>
   </div>
   <div id="hint">trascina per ruotare · rotella/pinch per zoom</div>
